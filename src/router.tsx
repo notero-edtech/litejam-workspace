@@ -76,6 +76,21 @@ export const router = createBrowserRouter([
                 },
               },
               {
+                path: 'learn/:id/section/:lsId',
+                lazy: {
+                  Component: async () =>
+                    (await import('@/pages/learn/LearnSectionDetailPage')).LearnSectionDetailPage,
+                },
+              },
+              {
+                path: 'learn/:id/section/:lsId/item/:lsiId',
+                lazy: {
+                  Component: async () =>
+                    (await import('@/pages/learn/LearnSectionItemDetailPage'))
+                      .LearnSectionItemDetailPage,
+                },
+              },
+              {
                 // No element: the sidebar tree is the navigation now, so this
                 // is just a container and react-router renders the Outlet.
                 path: 'settings',

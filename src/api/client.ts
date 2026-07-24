@@ -43,6 +43,15 @@ export const api = axios.create({
  */
 export const hendrix = new DefaultApi(new Configuration({ basePath: BASE_PATH }), BASE_PATH, api)
 
+/**
+ * The backend returns signed file URLs (`fileUrl`, `fileUploadCoverUrl`) with a
+ * literal `$BASE_URL` placeholder. Rewrite it to our proxied API base so the URL
+ * is well-formed and same-origin; the signed query params ride along untouched.
+ */
+export function resolveFileUrl(fileUrl: string): string {
+  return fileUrl.replace('$BASE_URL', BASE_PATH)
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly body: unknown

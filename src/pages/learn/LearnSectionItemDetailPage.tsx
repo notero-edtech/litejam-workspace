@@ -1,0 +1,320 @@
+import {
+  ActionIcon,
+  Alert,
+  Anchor,
+  Badge,
+  Button,
+  Center,
+  Group,
+  Loader,
+  Menu,
+  Paper,
+  Stack,
+  Text,
+  ThemeIcon,
+} from '@mantine/core'
+import { modals } from '@mantine/modals'
+import { notifications } from '@mantine/notifications'
+import {
+  IconAlertTriangle,
+  IconArrowLeft,
+  IconBarbell,
+  IconChartLine,
+  IconDots,
+  IconExternalLink,
+  IconHeadphones,
+  IconHelpCircle,
+  IconMusic,
+  IconPencil,
+  IconPhoto,
+  IconPlus,
+  IconSparkles,
+  IconTrash,
+  IconVideo,
+  type Icon,
+} from '@tabler/icons-react'
+import { useTranslation } from 'react-i18next'
+import { useNavigate, useParams } from 'react-router'
+
+import { errorMessage, resolveFileUrl } from '@/api/client'
+import {
+  mediaTypeLabel,
+  useDeleteMediaItem,
+  useLearn,
+  useLearnSection,
+  useLearnSectionItem,
+  useMediaItems,
+  type MediaItem,
+} from '@/api/learn'
+import { AppBreadcrumbs } from '@/components/AppBreadcrumbs'
+import { Restricted } from '@/auth/Restricted'
+import { useRoles } from '@/auth/useRoles'
+import { MediaFormModal } from '@/pages/learn/MediaFormModal'
+
+const MEDIA_QUERY = { page: 1, limit: 100 }
+
+/** Icon + colour per known media type; unknown types fall back to a generic icon. */
+const MEDIA_TYPE_META: Record<string, { icon: Icon; color: string }> = {
+  VIDEO: { icon: IconVideo, color: 'red' },
+  QUIZ: { icon: IconHelpCircle, color: 'grape' },
+  EXERCISE: { icon: IconBarbell, color: 'teal' },
+  TAB: { icon: IconMusic, color: 'orange' },
+  BACKING_TRACK: { icon: IconHeadphones, color: 'cyan' },
+  SONG_AI: { icon: IconSparkles, color: 'pink' },
+  PROGRESSION: { icon: IconChartLine, color: 'indigo' },
+}
+
+/** Milliseconds → `m:ss`. */
+function formatDuration(ms: number): string {
+  const total = Math.round(ms / 1000)
+  const minutes = Math.floor(total / 60)
+  const seconds = total % 60
+  return `${minutes}:${String(seconds).padStart(2, '0')}`
+}
+
+export function LearnSectionItemDetailPage() {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const params = useParams()
+  const id = Number(params.id)
+  const lsId = Number(params.lsId)
+  const lsiId = Number(params.lsiId)
+
+  const { can } = useRoles()
+  const canManage = can('learn:manage')
+
+  // Ancestor names for the breadcrumb trail (both cached from the drill-down).
+  const { data: learn } = useLearn(id)
+  const { data: section } = useLearnSection(id, lsId)
+  const { data: item, isLoading, error } = useLearnSectionItem(id, lsId, lsiId)
+  const { data: mediaData, isLoading: mediaLoading } = useMediaItems(id, lsId, lsiId, MEDIA_QUERY)
+  const media = mediaData?.items ?? []
+
+  const deleteMedia = useDeleteMediaItem()
+
+  // Not closable by clicking away: a file upload is in flight between Save and
+  // the item actually existing, and losing the form there orphans the upload.
+  const openAddMedia = () =>
+    modals.open({
+      title: t('learn.addMediaTitle'),
+      size: 'lg',
+      closeOnClickOutside: false,
+      children: (
+        <MediaFormModal
+          learnId={id}
+          sectionId={lsId}
+          sectionItemId={lsiId}
+          existingIds={media.map((mediaItem) => mediaItem.id)}
+        />
+      ),
+    })
+
+  const openEdit = (mediaItem: MediaItem) =>
+    modals.open({
+      title: t('learn.editMediaTitle'),
+      size: 'lg',
+      closeOnClickOutside: false,
+      children: (
+        <MediaFormModal learnId={id} sectionId={lsId} sectionItemId={lsiId} item={mediaItem} />
+      ),
+    })
+
+  const confirmDelete = (mediaItem: MediaItem) =>
+    modals.openConfirmModal({
+      title: t('learn.deleteMediaTitle', { name: mediaItem.name }),
+      children: <Text size="sm">{t('learn.deleteMediaBody')}</Text>,
+      labels: { confirm: t('learn.delete'), cancel: t('common.cancel') },
+      confirmProps: { color: 'red' },
+      onConfirm: () =>
+        deleteMedia.mutate(
+          { id, lsId, lsiId, miId: mediaItem.id },
+          {
+            onSuccess: () =>
+              notifications.show({
+                title: t('learn.mediaDeleted'),
+                message: mediaItem.name,
+                color: 'teal',
+              }),
+            onError: (err) =>
+              notifications.show({
+                title: t('learn.mediaDeleteFailed'),
+                message: errorMessage(err),
+                color: 'red',
+              }),
+          },
+        ),
+    })
+
+  if (isLoading) {
+    return (
+      <Center py="xl">
+        <Loader />
+      </Center>
+    )
+  }
+
+  if (error || !item) {
+    return (
+      <Stack gap="md" maw={520}>
+        <Alert color="red" icon={<IconAlertTriangle size={18} />} title={t('learn.mediaNotFound')}>
+          {error ? errorMessage(error) : null}
+        </Alert>
+        <Button
+          variant="light"
+          leftSection={<IconArrowLeft size={16} />}
+          onClick={() => void navigate(`/learn/${id}/section/${lsId}`)}
+        >
+          {t('common.back')}
+        </Button>
+      </Stack>
+    )
+  }
+
+  return (
+    <Stack gap="lg">
+      <AppBreadcrumbs
+        items={[
+          { label: t('nav.learn'), to: '/learn' },
+          { label: learn?.name ?? '…', to: `/learn/${id}` },
+          { label: section?.name ?? '…', to: `/learn/${id}/section/${lsId}` },
+          { label: item.name },
+        ]}
+      />
+
+      <div style={{ minWidth: 0 }}>
+        <Text fz={26} fw={600} lh={1.2}>
+          {item.name}
+        </Text>
+        {item.description && (
+          <Text c="dimmed" fz="sm" mt={4}>
+            {item.description}
+          </Text>
+        )}
+      </div>
+
+      <div>
+        <Group justify="space-between" align="center" mb="sm" wrap="wrap">
+          <Text fw={600}>
+            {t('learn.media')}{' '}
+            <Text span c="dimmed" fw={400}>
+              ({media.length})
+            </Text>
+          </Text>
+          <Restricted feature="learn:manage">
+            <Button
+              variant="light"
+              size="compact-sm"
+              leftSection={<IconPlus size={16} />}
+              onClick={openAddMedia}
+            >
+              {t('learn.addMedia')}
+            </Button>
+          </Restricted>
+        </Group>
+
+        <Paper p={media.length > 0 ? 'xs' : 'xl'}>
+          {mediaLoading ? (
+            <Center py="lg">
+              <Loader size="sm" />
+            </Center>
+          ) : media.length === 0 ? (
+            <Stack align="center" gap="xs">
+              <ThemeIcon variant="light" color="gray" size={44} radius="xl">
+                <IconPhoto size={22} />
+              </ThemeIcon>
+              <Text c="dimmed" fz="sm">
+                {t('learn.noMedia')}
+              </Text>
+            </Stack>
+          ) : (
+            <Stack gap={2}>
+              {media.map((mediaItem) => {
+                const meta = mediaItem.mediaType ? MEDIA_TYPE_META[mediaItem.mediaType] : undefined
+                const TypeIcon = meta?.icon ?? IconPhoto
+                return (
+                  <Group
+                    key={mediaItem.id}
+                    justify="space-between"
+                    wrap="nowrap"
+                    gap="sm"
+                    px="xs"
+                    py={8}
+                  >
+                    <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
+                      <ThemeIcon variant="light" color={meta?.color ?? 'gray'} size={34} radius="md">
+                        <TypeIcon size={18} />
+                      </ThemeIcon>
+                      <div style={{ minWidth: 0 }}>
+                        <Text fz="sm" truncate>
+                          {mediaItem.name}
+                        </Text>
+                        <Group gap={6} wrap="wrap">
+                          <Badge size="xs" variant="light" color={meta?.color ?? 'gray'}>
+                            {mediaTypeLabel(mediaItem.mediaType, t)}
+                          </Badge>
+                          {mediaItem.durationMs != null && (
+                            <Text fz="xs" c="dimmed">
+                              {formatDuration(mediaItem.durationMs)}
+                            </Text>
+                          )}
+                          {(mediaItem.tags ?? []).map((tag) => (
+                            <Badge key={tag} size="xs" variant="outline" color="gray">
+                              {tag}
+                            </Badge>
+                          ))}
+                        </Group>
+                      </div>
+                    </Group>
+                    <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
+                      {mediaItem.fileUrl && (
+                        <Anchor
+                          href={resolveFileUrl(mediaItem.fileUrl)}
+                          target="_blank"
+                          rel="noreferrer"
+                          fz="xs"
+                        >
+                          <Group gap={4} component="span" wrap="nowrap">
+                            <IconExternalLink size={14} />
+                            {t('learn.openFile')}
+                          </Group>
+                        </Anchor>
+                      )}
+                      {canManage && (
+                        <Menu position="bottom-end" withinPortal>
+                          <Menu.Target>
+                            <ActionIcon
+                              variant="subtle"
+                              color="gray"
+                              aria-label={t('learn.mediaActions', { name: mediaItem.name })}
+                            >
+                              <IconDots size={16} />
+                            </ActionIcon>
+                          </Menu.Target>
+                          <Menu.Dropdown>
+                            <Menu.Item
+                              leftSection={<IconPencil size={16} />}
+                              onClick={() => openEdit(mediaItem)}
+                            >
+                              {t('learn.edit')}
+                            </Menu.Item>
+                            <Menu.Item
+                              color="red"
+                              leftSection={<IconTrash size={16} />}
+                              onClick={() => confirmDelete(mediaItem)}
+                            >
+                              {t('learn.delete')}
+                            </Menu.Item>
+                          </Menu.Dropdown>
+                        </Menu>
+                      )}
+                    </Group>
+                  </Group>
+                )
+              })}
+            </Stack>
+          )}
+        </Paper>
+      </div>
+    </Stack>
+  )
+}

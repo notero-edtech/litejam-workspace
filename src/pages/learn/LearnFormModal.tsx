@@ -1,21 +1,28 @@
+import { useState } from 'react'
 import {
+  Autocomplete,
   Button,
+  FileButton,
   Group,
-  MultiSelect,
+  Image,
   Select,
   Stack,
   Switch,
+  TagsInput,
+  Text,
   Textarea,
   TextInput,
 } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { modals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
+import { IconPhoto } from '@tabler/icons-react'
 import { zod4Resolver } from 'mantine-form-zod-resolver'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 
-import { errorMessage } from '@/api/client'
+import { errorMessage, resolveFileUrl } from '@/api/client'
+import { useUploadFile } from '@/api/files'
 import {
   LEARN_TYPES,
   useCreateLearn,
@@ -41,18 +48,38 @@ function withExisting(options: string[] | undefined, ...existing: (string | null
 }
 
 /**
- * Create/edit form. Cover image and organization pinning are intentionally left
- * out of this first version — the cover needs the file-upload flow, and pinning
- * needs org membership handling.
+ * Create/edit form. Organization pinning is intentionally left out for now (it
+ * needs org membership handling); removing an existing cover isn't offered yet
+ * (the spec doesn't define an unset).
  */
 export function LearnFormModal({ learn, onCreated }: LearnFormModalProps) {
   const { t } = useTranslation()
   const create = useCreateLearn()
   const update = useUpdateLearn()
+  const uploadCover = useUploadFile()
 
   const { data: badgeOptions } = useLearnBadges()
   const { data: styleOptions } = useLearnStyles()
   const { data: difficultyOptions } = useLearnDifficulties()
+
+  // `id` is set only after a new cover is uploaded this session, so an untouched
+  // form never re-sends the cover. `preview` starts from the existing cover URL.
+  const [cover, setCover] = useState<{ id?: number; preview?: string }>({
+    preview: learn?.fileUploadCoverUrl ? resolveFileUrl(learn.fileUploadCoverUrl) : undefined,
+  })
+
+  const onPickCover = (file: File | null) => {
+    if (!file) return
+    uploadCover.mutate(file, {
+      onSuccess: ({ id }) => setCover({ id, preview: URL.createObjectURL(file) }),
+      onError: (error) =>
+        notifications.show({
+          title: t('learn.coverUploadFailed'),
+          message: errorMessage(error),
+          color: 'red',
+        }),
+    })
+  }
 
   const schema = z.object({
     name: z.string().trim().min(1, t('learn.nameRequired')),
@@ -85,14 +112,19 @@ export function LearnFormModal({ learn, onCreated }: LearnFormModalProps) {
   }
 
   const handleSubmit = (values: typeof form.values) => {
+    const difficulty = values.difficulty.trim()
     const draft: LearnDraft = {
       name: values.name.trim(),
       description: values.description.trim() || undefined,
       type: values.type,
       isPremium: values.isPremium,
-      difficulty: values.difficulty || undefined,
+      // On edit, an empty difficulty is sent as "" so the API disconnects it
+      // (per spec); on create an empty value is simply omitted.
+      difficulty: learn ? difficulty : difficulty || undefined,
       badges: values.badges,
       styles: values.styles,
+      // Only sent when a new cover was uploaded this session.
+      fileUploadCoverId: cover.id,
     }
 
     if (learn) {
@@ -153,7 +185,7 @@ export function LearnFormModal({ learn, onCreated }: LearnFormModalProps) {
           key={form.key('type')}
           {...form.getInputProps('type')}
         />
-        <Select
+        <Autocomplete
           label={t('learn.difficultyLabel')}
           placeholder={t('learn.difficultyPlaceholder')}
           clearable
@@ -161,20 +193,18 @@ export function LearnFormModal({ learn, onCreated }: LearnFormModalProps) {
           key={form.key('difficulty')}
           {...form.getInputProps('difficulty')}
         />
-        <MultiSelect
+        <TagsInput
           label={t('learn.badgesLabel')}
           placeholder={t('learn.badgesPlaceholder')}
           data={withExisting(badgeOptions, ...(learn?.badges ?? []))}
-          searchable
           clearable
           key={form.key('badges')}
           {...form.getInputProps('badges')}
         />
-        <MultiSelect
+        <TagsInput
           label={t('learn.stylesLabel')}
           placeholder={t('learn.stylesPlaceholder')}
           data={withExisting(styleOptions, ...(learn?.styles ?? []))}
-          searchable
           clearable
           key={form.key('styles')}
           {...form.getInputProps('styles')}
@@ -184,6 +214,46 @@ export function LearnFormModal({ learn, onCreated }: LearnFormModalProps) {
           key={form.key('isPremium')}
           {...form.getInputProps('isPremium', { type: 'checkbox' })}
         />
+
+        <div>
+          <Text fz="sm" fw={500} mb={4}>
+            {t('learn.coverLabel')}
+          </Text>
+          <Group gap="sm" align="center">
+            {cover.preview ? (
+              <Image
+                src={cover.preview}
+                alt={t('learn.coverLabel')}
+                w={96}
+                h={64}
+                radius="sm"
+                fit="cover"
+              />
+            ) : (
+              <div
+                style={{
+                  width: 96,
+                  height: 64,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 'var(--mantine-radius-sm)',
+                  border: '1px dashed var(--mantine-color-default-border)',
+                  color: 'var(--mantine-color-dimmed)',
+                }}
+              >
+                <IconPhoto size={22} />
+              </div>
+            )}
+            <FileButton onChange={onPickCover} accept="image/*">
+              {(props) => (
+                <Button {...props} variant="default" loading={uploadCover.isPending}>
+                  {cover.preview ? t('learn.coverChange') : t('learn.coverUpload')}
+                </Button>
+              )}
+            </FileButton>
+          </Group>
+        </div>
 
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={() => modals.closeAll()}>
