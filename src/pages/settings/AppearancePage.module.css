@@ -1,0 +1,93 @@
+/* Style preview cards — a mock desktop over the current wallpaper. */
+.styleCard {
+  flex: 1;
+  min-width: 0;
+  padding: 4px;
+  border: 2px solid transparent;
+  border-radius: var(--mantine-radius-md);
+  background: none;
+  cursor: pointer;
+}
+
+.styleCard[data-active] {
+  border-color: var(--mantine-primary-color-filled);
+}
+
+.preview {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: calc(var(--mantine-radius-md) - 2px);
+  background-color: var(--mantine-color-dimmed);
+  background-position: center;
+  background-size: cover;
+}
+
+/* Two stacked mock windows, mirroring the GNOME preview. */
+.mockWindow {
+  position: absolute;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.mockBack {
+  top: 14%;
+  right: 8%;
+  width: 52%;
+  height: 42%;
+}
+
+.mockFront {
+  top: 40%;
+  left: 8%;
+  width: 52%;
+  height: 42%;
+}
+
+.lightWindow {
+  background: #f6f5f4;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+}
+
+.darkWindow {
+  background: #303030;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* Auto preview: light window on the left half, dark on the right. */
+.splitWindow {
+  background: linear-gradient(to right, #f6f5f4 50%, #303030 50%);
+  border: 1px solid rgba(0, 0, 0, 0.2);
+}
+
+/* Background grid tiles. */
+.tile {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--mantine-radius-sm);
+  border: 2px solid transparent;
+  background-color: light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5));
+  background-position: center;
+  background-size: cover;
+  cursor: pointer;
+  padding: 0;
+}
+
+.tile[data-active] {
+  border-color: var(--mantine-primary-color-filled);
+}
+
+.tileCheck {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--mantine-color-white);
+  background: var(--mantine-primary-color-filled);
+}

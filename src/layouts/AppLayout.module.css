@@ -1,0 +1,28 @@
+/*
+ * When a wallpaper is set, the shell turns into frosted glass so the image
+ * shows through — the GNOME look. Without one, `.hasWallpaper` is absent and
+ * Mantine's own solid surfaces apply unchanged.
+ */
+.shell.hasWallpaper {
+  background: transparent;
+}
+
+.shell.hasWallpaper .header,
+.shell.hasWallpaper .navbar {
+  background: light-dark(rgba(255, 255, 255, 0.72), rgba(26, 27, 30, 0.72));
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+}
+
+.shell.hasWallpaper .main {
+  background: transparent;
+}
+
+/* Safari/Firefox without backdrop-filter would show unreadable text over the
+   image, so fall back to near-opaque surfaces there. */
+@supports not (backdrop-filter: blur(1px)) {
+  .shell.hasWallpaper .header,
+  .shell.hasWallpaper .navbar {
+    background: light-dark(rgba(255, 255, 255, 0.95), rgba(26, 27, 30, 0.95));
+  }
+}

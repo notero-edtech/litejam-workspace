@@ -1,0 +1,29 @@
+.row {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.row:hover,
+.row:focus-visible {
+  background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
+}
+
+/* The remove control stays out of the way until the row is engaged, but must
+   still be reachable by keyboard — hence :focus-within, not :hover alone. */
+.remove {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.rowWrap:hover .remove,
+.rowWrap:focus-within .remove {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .remove {
+    opacity: 1;
+  }
+}

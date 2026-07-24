@@ -1,0 +1,16 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+/* Knock the wallpaper back so text and cards stay readable on busy images. */
+.backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: light-dark(rgba(255, 255, 255, 0.35), rgba(0, 0, 0, 0.45));
+}
