@@ -303,17 +303,24 @@ export function mediaTypeLabel(type: string | undefined, t: TFunction): string {
  */
 export const PAIR_MEDIA_TYPE = 'BACKING_TRACK'
 
+/**
+ * Types whose file is a quiz spec written in-app rather than picked from disk.
+ * An EXERCISE is the same JSON as a QUIZ, only presented differently downstream.
+ */
+export const BUILDER_MEDIA_TYPES = ['QUIZ', 'EXERCISE'] as const
+
+export function isQuizMediaType(mediaType: string | undefined): boolean {
+  return mediaType != null && BUILDER_MEDIA_TYPES.includes(mediaType as 'QUIZ' | 'EXERCISE')
+}
+
 export type MediaFormBranch = 'single' | 'pair' | 'quiz'
 
-/**
- * Which shape the media form takes for a type. QUIZ and EXERCISE are meant to
- * get a `quiz` branch whose builder writes the JSON in-app; that builder is a
- * later phase, so for now their files are uploaded like any other and this
- * returns `single` for them.
- */
+/** Which shape the media form takes for a type. */
 export function mediaFormBranch(mediaType: string, isEdit: boolean): MediaFormBranch {
   // Editing a backing track edits one half — an ordinary single-file item.
   if (mediaType === PAIR_MEDIA_TYPE && !isEdit) return 'pair'
+  // Quizzes get the builder both ways round: on edit it is seeded from the file.
+  if (isQuizMediaType(mediaType)) return 'quiz'
   return 'single'
 }
 

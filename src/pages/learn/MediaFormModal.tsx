@@ -1,8 +1,19 @@
 import { useRef, useState } from 'react'
-import { Button, Group, Select, Stack, TagsInput, Text, Textarea, TextInput } from '@mantine/core'
+import {
+  Alert,
+  Button,
+  Group,
+  Select,
+  Stack,
+  TagsInput,
+  Text,
+  Textarea,
+  TextInput,
+} from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { modals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
+import { IconAlertTriangle } from '@tabler/icons-react'
 import { zod4Resolver } from 'mantine-form-zod-resolver'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
@@ -30,6 +41,17 @@ import {
   type MediaItem,
 } from '@/api/learn'
 import { FileSourcePicker } from '@/pages/learn/FileSourcePicker'
+import {
+  buildSpec,
+  EMPTY_META,
+  loadSpec,
+  quizFileName,
+  validateQuestions,
+  type QuestionForm,
+  type QuizMetaForm,
+} from '@/quiz/form'
+import { QuizBuilder } from '@/quiz/QuizBuilder'
+import { useQuizSpecFile } from '@/quiz/useQuizSpecFile'
 
 /** The two halves of a backing track are always these MIME types. */
 const MP3_MIME = ['audio/mpeg']
@@ -85,6 +107,12 @@ export function MediaFormModal({
   const [fileError, setFileError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const [quizMeta, setQuizMeta] = useState<QuizMetaForm>(EMPTY_META)
+  const [questions, setQuestions] = useState<QuestionForm[]>([])
+  const [seeded, setSeeded] = useState(false)
+  /** The quiz exactly as it was seeded, to tell "unchanged" from "edited". */
+  const [seedJson, setSeedJson] = useState<string | null>(null)
+
   /**
    * What each source has already resolved to, so a save that uploaded fine but
    * failed to link reuses the upload on retry instead of orphaning it — and, for
@@ -101,6 +129,23 @@ export function MediaFormModal({
 
   const branch = mediaFormBranch(mediaType, isEdit)
   const mimetype = mediaTypes?.find((info) => info.key === mediaType)?.mimetype ?? []
+
+  // Editing a quiz starts from the file it already points at.
+  const existingQuiz = useQuizSpecFile(branch === 'quiz' && item ? item.fileUrl : null)
+
+  // Seeded exactly once, the moment the file arrives: React's "adjust state when
+  // a prop changes" pattern rather than an effect, so the builder never renders
+  // empty for a frame — and so a late response cannot wipe out typing already
+  // done.
+  if (!seeded && existingQuiz.data) {
+    const loaded = loadSpec(existingQuiz.data)
+    setSeeded(true)
+    setQuizMeta(loaded.meta)
+    setQuestions(loaded.questions)
+    // Rebuilt rather than kept as read, so the comparison at save time is
+    // against what this editor would have written, not the original bytes.
+    setSeedJson(JSON.stringify(buildSpec(loaded.meta, loaded.questions), null, 4))
+  }
 
   const form = useForm({
     // Controlled: the selected media type drives the accept list, the support
@@ -133,6 +178,10 @@ export function MediaFormModal({
     setFileSource(emptyFileSource(pickerModes[0]))
     setMp3Source(emptyFileSource('upload'))
     setJsonSource(emptyFileSource('upload'))
+    setQuizMeta(EMPTY_META)
+    setQuestions([])
+    setSeeded(false)
+    setSeedJson(null)
     setFileError(null)
     resolved.current.clear()
   }
@@ -143,6 +192,11 @@ export function MediaFormModal({
       return fileSourceKey(mp3Source) && fileSourceKey(jsonSource)
         ? null
         : t('learn.mediaBackingBothRequired')
+    }
+    if (branch === 'quiz') {
+      // An untouched builder on edit means "leave the quiz file alone".
+      if (isEdit && questions.length === 0) return null
+      return validateQuestions(questions, t)
     }
     if (isEdit) return null
     return fileSourceKey(fileSource) ? null : t('learn.mediaFileSourceRequired')
@@ -160,6 +214,33 @@ export function MediaFormModal({
     if (cached !== undefined) return cached
     const id = await resolveFileSource(source, uploaders)
     if (id !== undefined) resolved.current.set(key, id)
+    return id
+  }
+
+  /**
+   * Turn the builder's questions into an uploaded file. `undefined` means the
+   * builder is empty on edit, i.e. keep whatever file is linked now.
+   *
+   * Cached on the JSON text rather than through `fileSourceKey`: a generated
+   * `File` gets a fresh `lastModified` every time, so a retry would mint a
+   * second `fileUploadId` — and since matching upserts on that id, it would
+   * create a duplicate media item instead of fixing the first attempt.
+   */
+  const resolveQuizFile = async (name: string): Promise<number | undefined> => {
+    if (questions.length === 0) return undefined
+
+    const json = JSON.stringify(buildSpec(quizMeta, questions), null, 4)
+    // Nothing was changed, so there is no reason to upload the same file again
+    // and leave the previous one orphaned.
+    if (json === seedJson) return undefined
+
+    const key = `quiz:${json}`
+    const cached = resolved.current.get(key)
+    if (cached !== undefined) return cached
+
+    const file = new File([json], quizFileName(name, mediaType), { type: 'application/json' })
+    const { id } = await uploadFile.mutateAsync(file)
+    resolved.current.set(key, id)
     return id
   }
 
@@ -206,7 +287,8 @@ export function MediaFormModal({
           color: 'teal',
         })
       } else {
-        const fileUploadId = await resolveCached(fileSource)
+        const fileUploadId =
+          branch === 'quiz' ? await resolveQuizFile(name) : await resolveCached(fileSource)
         if (item) {
           // `fileUploadId` stays undefined in keep mode, and the hook then omits
           // it so the linked file is left alone.
@@ -285,10 +367,25 @@ export function MediaFormModal({
               disabled={busy}
             />
           </>
+        ) : branch === 'quiz' ? (
+          <>
+            {existingQuiz.isError && (
+              <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
+                {t('quiz.prefillFailed')}
+              </Alert>
+            )}
+            <QuizBuilder
+              meta={quizMeta}
+              onMetaChange={setQuizMeta}
+              questions={questions}
+              onQuestionsChange={setQuestions}
+              disabled={busy}
+              loading={existingQuiz.isLoading}
+              error={fileError}
+              hint={isEdit && questions.length === 0 ? t('quiz.keepExisting') : t('quiz.builderHint')}
+            />
+          </>
         ) : (
-          /* A QUIZ / EXERCISE file is written by hand for now; a later phase
-             swaps in a builder here, which produces a File and feeds it back
-             through this same picker as an `upload` source. */
           <FileSourcePicker
             key={mediaType}
             modes={pickerModes}
@@ -341,7 +438,9 @@ export function MediaFormModal({
           <Button
             type="submit"
             loading={busy}
-            disabled={typesLoading || (!isEdit && typeOptions.length === 0)}
+            disabled={
+              typesLoading || existingQuiz.isLoading || (!isEdit && typeOptions.length === 0)
+            }
           >
             {isEdit ? t('learn.save') : t('learn.create')}
           </Button>

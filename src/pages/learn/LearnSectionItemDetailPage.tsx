@@ -13,6 +13,7 @@ import {
   Text,
   ThemeIcon,
 } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
 import { modals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
 import {
@@ -27,6 +28,7 @@ import {
   IconMusic,
   IconPencil,
   IconPhoto,
+  IconPlayerPlay,
   IconPlus,
   IconSparkles,
   IconTrash,
@@ -38,6 +40,7 @@ import { useNavigate, useParams } from 'react-router'
 
 import { errorMessage, resolveFileUrl } from '@/api/client'
 import {
+  isQuizMediaType,
   mediaTypeLabel,
   useDeleteMediaItem,
   useLearn,
@@ -50,6 +53,7 @@ import { AppBreadcrumbs } from '@/components/AppBreadcrumbs'
 import { Restricted } from '@/auth/Restricted'
 import { useRoles } from '@/auth/useRoles'
 import { MediaFormModal } from '@/pages/learn/MediaFormModal'
+import { QuizPlayer } from '@/quiz/QuizPlayer'
 
 const MEDIA_QUERY = { page: 1, limit: 100 }
 
@@ -82,6 +86,7 @@ export function LearnSectionItemDetailPage() {
 
   const { can } = useRoles()
   const canManage = can('learn:manage')
+  const narrow = useMediaQuery('(max-width: 47.99em)') ?? false
 
   // Ancestor names for the breadcrumb trail (both cached from the drill-down).
   const { data: learn } = useLearn(id)
@@ -92,13 +97,20 @@ export function LearnSectionItemDetailPage() {
 
   const deleteMedia = useDeleteMediaItem()
 
-  // Not closable by clicking away: a file upload is in flight between Save and
-  // the item actually existing, and losing the form there orphans the upload.
+  // Wide because the quiz builder lives in here, and full screen on a phone
+  // rather than a dense form inside a scrolling box. Not closable by clicking
+  // away: a file upload is in flight between Save and the item actually
+  // existing, and losing the form there orphans the upload.
+  const mediaModalProps = {
+    size: 'xl',
+    fullScreen: narrow,
+    closeOnClickOutside: false,
+  } as const
+
   const openAddMedia = () =>
     modals.open({
       title: t('learn.addMediaTitle'),
-      size: 'lg',
-      closeOnClickOutside: false,
+      ...mediaModalProps,
       children: (
         <MediaFormModal
           learnId={id}
@@ -112,11 +124,18 @@ export function LearnSectionItemDetailPage() {
   const openEdit = (mediaItem: MediaItem) =>
     modals.open({
       title: t('learn.editMediaTitle'),
-      size: 'lg',
-      closeOnClickOutside: false,
+      ...mediaModalProps,
       children: (
         <MediaFormModal learnId={id} sectionId={lsId} sectionItemId={lsiId} item={mediaItem} />
       ),
+    })
+
+  const openPreview = (mediaItem: MediaItem) =>
+    modals.open({
+      title: t('learn.mediaPreviewTitle'),
+      size: 'lg',
+      fullScreen: narrow,
+      children: <QuizPlayer fileUrl={mediaItem.fileUrl} />,
     })
 
   const confirmDelete = (mediaItem: MediaItem) =>
@@ -231,6 +250,7 @@ export function LearnSectionItemDetailPage() {
               {media.map((mediaItem) => {
                 const meta = mediaItem.mediaType ? MEDIA_TYPE_META[mediaItem.mediaType] : undefined
                 const TypeIcon = meta?.icon ?? IconPhoto
+                const previewable = isQuizMediaType(mediaItem.mediaType)
                 return (
                   <Group
                     key={mediaItem.id}
@@ -279,7 +299,9 @@ export function LearnSectionItemDetailPage() {
                           </Group>
                         </Anchor>
                       )}
-                      {canManage && (
+                      {/* Previewing a quiz is read-only, so the menu is worth
+                          showing even without manage rights. */}
+                      {(canManage || (previewable && mediaItem.fileUrl)) && (
                         <Menu position="bottom-end" withinPortal>
                           <Menu.Target>
                             <ActionIcon
@@ -291,19 +313,31 @@ export function LearnSectionItemDetailPage() {
                             </ActionIcon>
                           </Menu.Target>
                           <Menu.Dropdown>
-                            <Menu.Item
-                              leftSection={<IconPencil size={16} />}
-                              onClick={() => openEdit(mediaItem)}
-                            >
-                              {t('learn.edit')}
-                            </Menu.Item>
-                            <Menu.Item
-                              color="red"
-                              leftSection={<IconTrash size={16} />}
-                              onClick={() => confirmDelete(mediaItem)}
-                            >
-                              {t('learn.delete')}
-                            </Menu.Item>
+                            {previewable && mediaItem.fileUrl && (
+                              <Menu.Item
+                                leftSection={<IconPlayerPlay size={16} />}
+                                onClick={() => openPreview(mediaItem)}
+                              >
+                                {t('learn.mediaPreview')}
+                              </Menu.Item>
+                            )}
+                            {canManage && (
+                              <>
+                                <Menu.Item
+                                  leftSection={<IconPencil size={16} />}
+                                  onClick={() => openEdit(mediaItem)}
+                                >
+                                  {t('learn.edit')}
+                                </Menu.Item>
+                                <Menu.Item
+                                  color="red"
+                                  leftSection={<IconTrash size={16} />}
+                                  onClick={() => confirmDelete(mediaItem)}
+                                >
+                                  {t('learn.delete')}
+                                </Menu.Item>
+                              </>
+                            )}
                           </Menu.Dropdown>
                         </Menu>
                       )}
