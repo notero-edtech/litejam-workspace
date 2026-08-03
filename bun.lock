@@ -5,6 +5,7 @@
     "": {
       "name": "litejam-workspace",
       "dependencies": {
+        "@coderline/alphatab": "^1.8.4",
         "@mantine/charts": "^9.4.2",
         "@mantine/core": "^9.4.2",
         "@mantine/dates": "^9.4.2",
@@ -14,12 +15,13 @@
         "@mantine/notifications": "^9.4.2",
         "@mantine/nprogress": "^9.4.2",
         "@mantine/spotlight": "^9.4.2",
+        "@notero/litejam-api-client": "git+ssh://git@github.com/notero-edtech/notero-server-openapi-axios-client.git",
         "@tabler/icons-react": "^3.45.0",
         "@tanstack/react-query": "^5.101.4",
         "axios": "^1.18.1",
         "clsx": "^2",
         "dayjs": "^1.11.21",
-        "@notero/litejam-api-client": "git+ssh://git@github.com/notero-edtech/litejam-workspace-openapi-axios-client.git",
+        "hls.js": "^1.6.16",
         "i18next": "^26.3.6",
         "mantine-datatable": "^9.4.0",
         "mantine-form-zod-resolver": "^1.3.0",
@@ -86,6 +88,8 @@
     "@babel/traverse": ["@babel/traverse@7.29.7", "", { "dependencies": { "@babel/code-frame": "^7.29.7", "@babel/generator": "^7.29.7", "@babel/helper-globals": "^7.29.7", "@babel/parser": "^7.29.7", "@babel/template": "^7.29.7", "@babel/types": "^7.29.7", "debug": "^4.3.1" } }, "sha512-EhlfNQtZ+NK22w5BM61ciuiq1m58ed33Wr1Xan//ZRTy6hgjnwyCffRYwzsGXdASJSUJ1guZILsErh1eQcl+zw=="],
 
     "@babel/types": ["@babel/types@7.29.7", "", { "dependencies": { "@babel/helper-string-parser": "^7.29.7", "@babel/helper-validator-identifier": "^7.29.7" } }, "sha512-4zBIxpPzowiZpusoFkyGVwakdRJUyuH5PxQ/PrqghfdFWWasvnCdPfQXHrenDai+gyLARulZjZowCOj6fjT4pA=="],
+
+    "@coderline/alphatab": ["@coderline/alphatab@1.8.4", "", {}, "sha512-VN5rfTZZWgA63Ny1aDKCp02k3Qm9CHhg4Q9AnK0kHm7G+fNDNZo36TeToPDFoJ6VpB9+AHcCrHwHFUP1tKqdsw=="],
 
     "@emnapi/core": ["@emnapi/core@1.11.1", "", { "dependencies": { "@emnapi/wasi-threads": "1.2.2", "tslib": "^2.4.0" } }, "sha512-RSvbQmHzdKzNsLYa/wHrbc3KN4sYLKAdPZxqiM2HATqv/SBk2/ENSHpvXGaLOMcsAyz0poEGqkmmKYG3OWiJEQ=="],
 
@@ -161,7 +165,7 @@
 
     "@napi-rs/wasm-runtime": ["@napi-rs/wasm-runtime@1.1.6", "", { "dependencies": { "@tybys/wasm-util": "^0.10.3" }, "peerDependencies": { "@emnapi/core": "^1.7.1", "@emnapi/runtime": "^1.7.1" } }, "sha512-ZLv/JdUfkvOy9eCnnBaGfiO+XimbjebAeO+MRQqD/B+FR1tnRN0tpKSJHRbE8sFfS6aqsXZ67TQjfwfsxULVbg=="],
 
-    "@notero/litejam-api-client": ["@notero/litejam-api-client@git+ssh://git@github.com/notero-edtech/litejam-workspace-openapi-axios-client.git#eb1f6c937a5d53ea265093b1d097eb3974f2efbf", { "dependencies": { "axios": "^1.16.0" } }, "eb1f6c937a5d53ea265093b1d097eb3974f2efbf"],
+    "@notero/litejam-api-client": ["@notero/litejam-api-client@git+ssh://git@github.com/notero-edtech/notero-server-openapi-axios-client.git#eb1f6c937a5d53ea265093b1d097eb3974f2efbf", { "dependencies": { "axios": "^1.16.0" } }, "eb1f6c937a5d53ea265093b1d097eb3974f2efbf"],
 
     "@oxc-project/types": ["@oxc-project/types@0.139.0", "", {}, "sha512-r9gHphtCs+1M7J0pw6Sn/hh/Wpa/iQrOOkrNAlVLF/gHq+/CJmHIWKKUUhdWjcD6CIa8idarspCsASiXCXvFUw=="],
 
@@ -436,6 +440,8 @@
     "hermes-estree": ["hermes-estree@0.25.1", "", {}, "sha512-0wUoCcLp+5Ev5pDW2OriHC2MJCbwLwuRx+gAqMTOkGKJJiBCLjtrvy4PWUGn6MIVefecRpzoOZ/UV6iGdOr+Cw=="],
 
     "hermes-parser": ["hermes-parser@0.25.1", "", { "dependencies": { "hermes-estree": "0.25.1" } }, "sha512-6pEjquH3rqaI6cYAXYPcz9MS4rY6R4ngRgrgfDshRptUZIc3lw0MCIJIGDj9++mfySOuPTHB4nrSW99BCvOPIA=="],
+
+    "hls.js": ["hls.js@1.6.16", "", {}, "sha512-VSIRpLfRwlAAdGL4wiTucx2ScRipo0ed1FBatWkyt832jC4CReKstga6yIhYVwGu9LOBjuX9wzmRMeQdBJtzEA=="],
 
     "html-parse-stringify": ["html-parse-stringify@4.0.1", "", {}, "sha512-0zHsZJrK7S3K2aucXWL6ycoYJ/iNtIcFHC/nYQgFklPtrv5LpJctIiSCroWZWeuoXvuyFdzp6KzjJQ+OT5MfFw=="],
 

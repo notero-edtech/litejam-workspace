@@ -402,7 +402,20 @@
     "mediaBackingJsonLabel": "Chords (JSON)",
     "mediaBackingBothRequired": "Both the MP3 and the chord JSON are required",
     "mediaPreview": "Preview",
-    "mediaPreviewTitle": "Quiz preview"
+    "mediaPreviewTitle": "Media preview",
+    "mediaNoFile": "No file uploaded.",
+    "mediaPreviewUnavailable": "This file can't be previewed in the browser. Use Open file to download it.",
+    "tabLoadFailed": "Failed to load the tab file.",
+    "playLesson": "Play lesson",
+    "lessonPlayerTitle": "{{name}} — lesson",
+    "lessonTabEmpty": "No media in this tab yet.",
+    "lessonTab": {
+      "watch": "Watch",
+      "tab": "Tab",
+      "backingTrack": "Backing Track",
+      "quiz": "Quiz",
+      "exercise": "Exercise"
+    }
   },
   "quiz": {
     "errorNoQuestions": "Add at least one question",

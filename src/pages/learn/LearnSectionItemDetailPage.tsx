@@ -40,7 +40,6 @@ import { useNavigate, useParams } from 'react-router'
 
 import { errorMessage, resolveFileUrl } from '@/api/client'
 import {
-  isQuizMediaType,
   mediaTypeLabel,
   useDeleteMediaItem,
   useLearn,
@@ -52,8 +51,9 @@ import {
 import { AppBreadcrumbs } from '@/components/AppBreadcrumbs'
 import { Restricted } from '@/auth/Restricted'
 import { useRoles } from '@/auth/useRoles'
+import { LessonPlayerModal } from '@/media/LessonPlayerModal'
+import { MediaViewer } from '@/media/MediaViewer'
 import { MediaFormModal } from '@/pages/learn/MediaFormModal'
-import { QuizPlayer } from '@/quiz/QuizPlayer'
 
 const MEDIA_QUERY = { page: 1, limit: 100 }
 
@@ -97,6 +97,21 @@ export function LearnSectionItemDetailPage() {
 
   const deleteMedia = useDeleteMediaItem()
 
+  // Pin content-heavy modals at their full available height (the same cap
+  // Mantine already uses: viewport minus the y-offset top and bottom) instead
+  // of letting them shrink to fit. The dialog then stays one size as its
+  // content changes — media type, quiz tab, builder step — and anything long
+  // scrolls inside the body rather than resizing the whole modal. Skipped when
+  // full screen (narrow), which is already 100% tall.
+  const tallModalStyles = {
+    content: {
+      display: 'flex',
+      flexDirection: 'column' as const,
+      ...(narrow ? {} : { height: 'calc(100dvh - var(--modal-y-offset, 5dvh) * 2)' }),
+    },
+    body: { flex: 1, minHeight: 0, overflowY: 'auto' as const },
+  }
+
   // Wide because the quiz builder lives in here, and full screen on a phone
   // rather than a dense form inside a scrolling box. Not closable by clicking
   // away: a file upload is in flight between Save and the item actually
@@ -105,6 +120,7 @@ export function LearnSectionItemDetailPage() {
     size: 'xl',
     fullScreen: narrow,
     closeOnClickOutside: false,
+    styles: tallModalStyles,
   } as const
 
   const openAddMedia = () =>
@@ -133,9 +149,19 @@ export function LearnSectionItemDetailPage() {
   const openPreview = (mediaItem: MediaItem) =>
     modals.open({
       title: t('learn.mediaPreviewTitle'),
-      size: 'lg',
+      size: 'xl',
       fullScreen: narrow,
-      children: <QuizPlayer fileUrl={mediaItem.fileUrl} />,
+      styles: tallModalStyles,
+      children: <MediaViewer media={mediaItem} />,
+    })
+
+  const openLesson = () =>
+    modals.open({
+      title: t('learn.lessonPlayerTitle', { name: item?.name ?? '' }),
+      size: 'xl',
+      fullScreen: narrow,
+      styles: tallModalStyles,
+      children: <LessonPlayerModal media={media} />,
     })
 
   const confirmDelete = (mediaItem: MediaItem) =>
@@ -219,16 +245,28 @@ export function LearnSectionItemDetailPage() {
               ({media.length})
             </Text>
           </Text>
-          <Restricted feature="learn:manage">
-            <Button
-              variant="light"
-              size="compact-sm"
-              leftSection={<IconPlus size={16} />}
-              onClick={openAddMedia}
-            >
-              {t('learn.addMedia')}
-            </Button>
-          </Restricted>
+          <Group gap="xs" wrap="wrap">
+            {media.length > 0 && (
+              <Button
+                variant="subtle"
+                size="compact-sm"
+                leftSection={<IconPlayerPlay size={16} />}
+                onClick={openLesson}
+              >
+                {t('learn.playLesson')}
+              </Button>
+            )}
+            <Restricted feature="learn:manage">
+              <Button
+                variant="light"
+                size="compact-sm"
+                leftSection={<IconPlus size={16} />}
+                onClick={openAddMedia}
+              >
+                {t('learn.addMedia')}
+              </Button>
+            </Restricted>
+          </Group>
         </Group>
 
         <Paper p={media.length > 0 ? 'xs' : 'xl'}>
@@ -250,7 +288,9 @@ export function LearnSectionItemDetailPage() {
               {media.map((mediaItem) => {
                 const meta = mediaItem.mediaType ? MEDIA_TYPE_META[mediaItem.mediaType] : undefined
                 const TypeIcon = meta?.icon ?? IconPhoto
-                const previewable = isQuizMediaType(mediaItem.mediaType)
+                // Every type has a viewer now (video/audio/tab/quiz/file), so
+                // anything with a file can be previewed read-only.
+                const previewable = Boolean(mediaItem.fileUrl)
                 return (
                   <Group
                     key={mediaItem.id}
@@ -301,7 +341,7 @@ export function LearnSectionItemDetailPage() {
                       )}
                       {/* Previewing a quiz is read-only, so the menu is worth
                           showing even without manage rights. */}
-                      {(canManage || (previewable && mediaItem.fileUrl)) && (
+                      {(canManage || previewable) && (
                         <Menu position="bottom-end" withinPortal>
                           <Menu.Target>
                             <ActionIcon
@@ -313,7 +353,7 @@ export function LearnSectionItemDetailPage() {
                             </ActionIcon>
                           </Menu.Target>
                           <Menu.Dropdown>
-                            {previewable && mediaItem.fileUrl && (
+                            {previewable && (
                               <Menu.Item
                                 leftSection={<IconPlayerPlay size={16} />}
                                 onClick={() => openPreview(mediaItem)}

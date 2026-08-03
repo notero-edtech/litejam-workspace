@@ -402,7 +402,20 @@
     "mediaBackingJsonLabel": "和弦 (JSON)",
     "mediaBackingBothRequired": "MP3 和和弦 JSON 都是必需的",
     "mediaPreview": "预览",
-    "mediaPreviewTitle": "测验预览"
+    "mediaPreviewTitle": "媒体预览",
+    "mediaNoFile": "尚未上传文件。",
+    "mediaPreviewUnavailable": "该文件无法在浏览器中预览。请使用「打开文件」下载。",
+    "tabLoadFailed": "加载谱面文件失败。",
+    "playLesson": "播放课程",
+    "lessonPlayerTitle": "{{name}} — 课程",
+    "lessonTabEmpty": "此标签页暂无媒体。",
+    "lessonTab": {
+      "watch": "观看",
+      "tab": "谱面",
+      "backingTrack": "伴奏",
+      "quiz": "测验",
+      "exercise": "练习"
+    }
   },
   "quiz": {
     "errorNoQuestions": "至少添加一道题",

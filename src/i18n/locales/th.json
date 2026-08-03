@@ -402,7 +402,20 @@
     "mediaBackingJsonLabel": "คอร์ด (JSON)",
     "mediaBackingBothRequired": "ต้องมีทั้งไฟล์ MP3 และไฟล์คอร์ด JSON",
     "mediaPreview": "พรีวิว",
-    "mediaPreviewTitle": "พรีวิวแบบทดสอบ"
+    "mediaPreviewTitle": "พรีวิวสื่อ",
+    "mediaNoFile": "ยังไม่ได้อัปโหลดไฟล์",
+    "mediaPreviewUnavailable": "ไฟล์นี้พรีวิวในเบราว์เซอร์ไม่ได้ ใช้ปุ่มเปิดไฟล์เพื่อดาวน์โหลด",
+    "tabLoadFailed": "โหลดไฟล์แท็บไม่สำเร็จ",
+    "playLesson": "เล่นบทเรียน",
+    "lessonPlayerTitle": "{{name}} — บทเรียน",
+    "lessonTabEmpty": "ยังไม่มีสื่อในแท็บนี้",
+    "lessonTab": {
+      "watch": "ดู",
+      "tab": "แท็บ",
+      "backingTrack": "แบ็กกิ้งแทร็ก",
+      "quiz": "แบบทดสอบ",
+      "exercise": "แบบฝึกหัด"
+    }
   },
   "quiz": {
     "errorNoQuestions": "เพิ่มคำถามอย่างน้อย 1 ข้อ",
