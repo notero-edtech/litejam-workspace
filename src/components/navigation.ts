@@ -7,12 +7,11 @@ import {
   IconPalette,
   IconSchool,
   IconSettings,
+  IconShieldLock,
   IconUserPlus,
   IconUsers,
   type Icon,
 } from '@tabler/icons-react'
-
-import { canAccessPath, type AppRole } from '@/auth/access'
 
 export interface NavItem {
   /** i18n key — this module has no hooks, so components translate at render. */
@@ -36,6 +35,8 @@ export const NAV_ITEMS: NavItem[] = [
   { labelKey: 'nav.users', to: '/users', icon: IconUsers },
   { labelKey: 'nav.newUser', to: '/users/new', icon: IconUserPlus, hidden: true },
   { labelKey: 'nav.organizations', to: '/organizations', icon: IconBuilding },
+  // `section` keeps the entry lit on the role and user detail pages beneath it.
+  { labelKey: 'nav.permissions', to: '/permissions', icon: IconShieldLock, section: '/permissions' },
   { labelKey: 'nav.learn', to: '/learn', icon: IconSchool },
   {
     labelKey: 'nav.settings',
@@ -59,7 +60,7 @@ export function isNavItemActive(item: NavItem, pathname: string): boolean {
   return pathname === item.to
 }
 
-/** A nav entry paired with whether the current roles may open it. */
+/** A nav entry paired with whether the caller may open it. */
 export interface ResolvedNavItem extends NavItem {
   accessible: boolean
   children?: ResolvedNavItem[]
@@ -68,16 +69,20 @@ export interface ResolvedNavItem extends NavItem {
 /**
  * The full nav tree annotated with `accessible` per node, rather than filtered.
  *
- * We deliberately keep entries the roles can't open so the sidebar can show them
- * disabled-with-a-reason instead of silently hiding them. `accessible` is
- * computed the same way access is enforced (`canAccessPath`), so the sidebar and
- * the route guard never disagree.
+ * We deliberately keep entries the caller can't open so the sidebar can show
+ * them disabled-with-a-reason instead of silently hiding them.
+ *
+ * The predicate is passed in rather than imported so this module stays free of
+ * hooks; callers hand it `useAuthz().canAccessPath`, which is the same function
+ * the route guard enforces with, so the sidebar and the guard cannot disagree.
  */
-export function resolveNavItems(roles: readonly AppRole[]): ResolvedNavItem[] {
+export function resolveNavItems(
+  canAccessPath: (pathname: string) => boolean,
+): ResolvedNavItem[] {
   const resolve = (items: NavItem[]): ResolvedNavItem[] =>
     items.map((item) => ({
       ...item,
-      accessible: canAccessPath(item.to, roles),
+      accessible: canAccessPath(item.to),
       children: item.children ? resolve(item.children) : undefined,
     }))
 

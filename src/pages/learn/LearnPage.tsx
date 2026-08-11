@@ -3,7 +3,6 @@ import {
   ActionIcon,
   Alert,
   Badge,
-  Button,
   Group,
   Menu,
   Paper,
@@ -12,15 +11,7 @@ import {
   Text,
   ThemeIcon,
 } from '@mantine/core'
-import { modals } from '@mantine/modals'
-import {
-  IconAlertTriangle,
-  IconDots,
-  IconPencil,
-  IconPlus,
-  IconSchool,
-  IconTrash,
-} from '@tabler/icons-react'
+import { IconAlertTriangle, IconDots, IconSchool } from '@tabler/icons-react'
 import { DataTable } from 'mantine-datatable'
 import dayjs from 'dayjs'
 import { useTranslation } from 'react-i18next'
@@ -28,18 +19,20 @@ import { useNavigate } from 'react-router'
 
 import { errorMessage } from '@/api/client'
 import { learnTypeLabel, useLearnList, type Learn } from '@/api/learn'
-import { Restricted } from '@/auth/Restricted'
-import { useRoles } from '@/auth/useRoles'
-import { DeleteLearnModal } from '@/pages/learn/DeleteLearnModal'
-import { LearnFormModal } from '@/pages/learn/LearnFormModal'
+import {
+  CreateLearnButton,
+  DeleteLearnMenuItem,
+  EditLearnMenuItem,
+  ManageLearnAttributesButton,
+} from '@/pages/learn/actions/LearnActions'
+import { ToggleLearnEnabledMenuItem } from '@/pages/learn/actions/ToggleEnabledActions'
+import { HiddenBadge } from '@/pages/learn/HiddenBadge'
 
 const PAGE_SIZE_OPTIONS = ['10', '25', '50']
 
 export function LearnPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { can } = useRoles()
-  const canManage = can('learn:manage')
 
   // The list endpoint is server-paginated (page/limit) and has no `q`, so there
   // is no search box yet — see the note in src/api/learn.ts.
@@ -55,24 +48,6 @@ export function LearnPage() {
     setPage(1)
   }
 
-  const openCreate = () =>
-    modals.open({
-      title: t('learn.new'),
-      children: <LearnFormModal onCreated={(created) => void navigate(`/learn/${created.id}`)} />,
-    })
-
-  const openEdit = (learn: Learn) =>
-    modals.open({
-      title: t('learn.editTitle'),
-      children: <LearnFormModal learn={learn} />,
-    })
-
-  const openDelete = (learn: Learn) =>
-    modals.open({
-      title: t('learn.deleteTitle', { name: learn.name }),
-      children: <DeleteLearnModal learn={learn} />,
-    })
-
   return (
     <Stack gap="lg">
       <Group justify="space-between" align="flex-end" wrap="wrap">
@@ -84,11 +59,13 @@ export function LearnPage() {
             {t('learn.subtitle')}
           </Text>
         </div>
-        <Restricted feature="learn:manage">
-          <Button leftSection={<IconPlus size={16} />} onClick={openCreate}>
-            {t('learn.new')}
-          </Button>
-        </Restricted>
+        {/* Gated separately: the attribute taxonomy is `restricted` server side
+            while creating a Learn is open to any signed-in caller. One shared
+            wrapper would have had to be wrong about one of them. */}
+        <Group gap="sm" wrap="wrap">
+          <ManageLearnAttributesButton />
+          <CreateLearnButton onCreated={(created) => void navigate(`/learn/${created.id}`)} />
+        </Group>
       </Group>
 
       <Group gap="sm" wrap="wrap" justify="flex-end">
@@ -139,7 +116,12 @@ export function LearnPage() {
               accessor: 'name',
               title: t('learn.columnName'),
               noWrap: true,
-              render: (learn) => <Text fw={500}>{learn.name}</Text>,
+              render: (learn) => (
+                <Group gap="xs" wrap="nowrap">
+                  <Text fw={500}>{learn.name}</Text>
+                  <HiddenBadge isEnable={learn.isEnable} />
+                </Group>
+              ),
             },
             {
               accessor: 'type',
@@ -152,15 +134,16 @@ export function LearnPage() {
               ),
             },
             {
-              accessor: 'difficulty',
-              title: t('learn.columnDifficulty'),
-              noWrap: true,
-              visibleMediaQuery: (theme) => `(min-width: ${theme.breakpoints.sm})`,
+              accessor: 'ownerUser.displayName',
+              title: t('learn.columnOwner'),
+              // Display names are free text, so cap the column and ellipsize
+              // rather than let one long name widen the whole table.
+              ellipsis: true,
+              width: 180,
+              visibleMediaQuery: (theme) => `(min-width: ${theme.breakpoints.md})`,
               render: (learn) =>
-                learn.difficulty ? (
-                  <Text fz="sm" tt="capitalize">
-                    {learn.difficulty}
-                  </Text>
+                learn.ownerUser?.displayName ? (
+                  <Text fz="sm">{learn.ownerUser.displayName}</Text>
                 ) : (
                   <Text c="dimmed">{t('common.empty')}</Text>
                 ),
@@ -187,12 +170,28 @@ export function LearnPage() {
               render: (learn) => <Text fz="sm">{learn.sectionCount ?? 0}</Text>,
             },
             {
-              accessor: 'createdAt',
-              title: t('learn.columnCreated'),
+              accessor: 'sectionItemCount',
+              title: t('learn.columnItems'),
+              noWrap: true,
+              visibleMediaQuery: (theme) => `(min-width: ${theme.breakpoints.md})`,
+              render: (learn) => <Text fz="sm">{learn.sectionItemCount ?? 0}</Text>,
+            },
+            {
+              accessor: 'updatedAt',
+              title: t('learn.columnUpdated'),
               noWrap: true,
               visibleMediaQuery: (theme) => `(min-width: ${theme.breakpoints.lg})`,
+              // "5 minutes ago" answers "is this stale?" at a glance, which is
+              // what the list is scanned for; the exact stamp stays on hover for
+              // when an operator needs to pin down the edit.
               render: (learn) =>
-                learn.createdAt ? dayjs(learn.createdAt).format('LL') : t('common.empty'),
+                learn.updatedAt ? (
+                  <Text fz="sm" title={dayjs(learn.updatedAt).format('LLL')}>
+                    {dayjs(learn.updatedAt).fromNow()}
+                  </Text>
+                ) : (
+                  <Text c="dimmed">{t('common.empty')}</Text>
+                ),
             },
             {
               accessor: 'actions',
@@ -202,36 +201,23 @@ export function LearnPage() {
               render: (learn: Learn) => (
                 // Rows navigate on click, so the menu must not bubble.
                 <div onClick={(event) => event.stopPropagation()}>
-                  {canManage ? (
-                    <Menu position="bottom-end" withinPortal>
-                      <Menu.Target>
-                        <ActionIcon variant="subtle" color="gray" aria-label={learn.name}>
-                          <IconDots size={16} />
-                        </ActionIcon>
-                      </Menu.Target>
-                      <Menu.Dropdown>
-                        <Menu.Item
-                          leftSection={<IconPencil size={16} />}
-                          onClick={() => openEdit(learn)}
-                        >
-                          {t('learn.edit')}
-                        </Menu.Item>
-                        <Menu.Item
-                          color="red"
-                          leftSection={<IconTrash size={16} />}
-                          onClick={() => openDelete(learn)}
-                        >
-                          {t('learn.delete')}
-                        </Menu.Item>
-                      </Menu.Dropdown>
-                    </Menu>
-                  ) : (
-                    <Restricted feature="learn:manage">
+                  {/* The menu always opens; each item says for itself whether
+                      it is available and why not. Better than one dead
+                      three-dots button, which never told the operator which
+                      action they were missing — or that ownership was the
+                      reason rather than their account. */}
+                  <Menu position="bottom-end" withinPortal>
+                    <Menu.Target>
                       <ActionIcon variant="subtle" color="gray" aria-label={learn.name}>
                         <IconDots size={16} />
                       </ActionIcon>
-                    </Restricted>
-                  )}
+                    </Menu.Target>
+                    <Menu.Dropdown>
+                      <EditLearnMenuItem learn={learn} />
+                      <ToggleLearnEnabledMenuItem learn={learn} />
+                      <DeleteLearnMenuItem learn={learn} />
+                    </Menu.Dropdown>
+                  </Menu>
                 </div>
               ),
             },

@@ -38,6 +38,7 @@ import {
   type OrganizationMember,
 } from '@/api/organizations'
 import { initials } from '@/auth/profiles'
+import { DescriptionText } from '@/components/DescriptionText'
 import { Restricted } from '@/auth/Restricted'
 import { useRoles } from '@/auth/useRoles'
 import { AddMemberModal } from '@/pages/organizations/AddMemberModal'
@@ -128,9 +129,7 @@ export function OrganizationDetailPage() {
             {organization.name}
           </Text>
           {organization.description && (
-            <Text c="dimmed" fz="sm">
-              {organization.description}
-            </Text>
+            <DescriptionText>{organization.description}</DescriptionText>
           )}
         </div>
 

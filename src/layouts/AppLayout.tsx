@@ -10,7 +10,7 @@ import { useAppearance } from '@/appearance/useAppearance'
 import { WallpaperBackdrop } from '@/appearance/WallpaperBackdrop'
 import { flattenNavItems, isNavItemActive, resolveNavItems } from '@/components/navigation'
 import { Restricted } from '@/auth/Restricted'
-import { useRoles } from '@/auth/useRoles'
+import { useAuthz } from '@/auth/authz/useAuthz'
 import { UserMenu } from '@/components/UserMenu'
 
 import classes from './AppLayout.module.css'
@@ -25,8 +25,8 @@ export function AppLayout() {
   const modKey = os === 'macos' ? '⌘' : 'Ctrl'
   const { wallpaperUrl } = useAppearance()
   const { t } = useTranslation()
-  const { roles } = useRoles()
-  const navItems = resolveNavItems(roles)
+  const { canAccessPath } = useAuthz()
+  const navItems = resolveNavItems(canAccessPath)
 
   /**
    * Manual expand/collapse overrides. A branch with no entry here follows the

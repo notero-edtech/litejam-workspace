@@ -7,16 +7,17 @@ import { Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 
 import { MISMATCH_KEY, type SigninMismatch } from '@/auth/profiles'
 import { RETURN_TO_KEY } from '@/auth/userManager'
-import { useRoles } from '@/auth/useRoles'
-import { NoAccessPage } from '@/pages/NoAccessPage'
 import { useTranslation } from 'react-i18next'
 
+/**
+ * Authentication only. Whether a signed-in account may use this workspace is
+ * decided one level down, in `RequireAuthz`, from the server manifest.
+ */
 export function RequireAuth() {
   const { t } = useTranslation()
   const auth = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
-  const { hasAppAccess } = useRoles()
 
   // Keycloak always redirects back to "/", so restore the page the user
   // originally asked for once the session is live.
@@ -78,12 +79,6 @@ export function RequireAuth() {
 
   if (!auth.isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />
-  }
-
-  // Authenticated but not authorised — signed in successfully, just not for
-  // this workspace.
-  if (!hasAppAccess) {
-    return <NoAccessPage variant="app" />
   }
 
   return <Outlet />

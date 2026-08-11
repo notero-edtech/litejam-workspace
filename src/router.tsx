@@ -1,7 +1,9 @@
 import { createBrowserRouter, Navigate } from 'react-router'
 
 import { RequireAuth } from '@/auth/RequireAuth'
+import { RequireAuthz } from '@/auth/RequireAuthz'
 import { RequirePageAccess } from '@/auth/RequirePageAccess'
+import { RouteFallback } from '@/components/RouteFallback'
 import { AppLayout } from '@/layouts/AppLayout'
 import { ErrorPage } from '@/pages/ErrorPage'
 
@@ -13,6 +15,7 @@ import { ErrorPage } from '@/pages/ErrorPage'
 export const router = createBrowserRouter([
   {
     path: 'login',
+    HydrateFallback: RouteFallback,
     errorElement: <ErrorPage />,
     lazy: {
       Component: async () => (await import('@/pages/LoginPage')).LoginPage,
@@ -21,92 +24,138 @@ export const router = createBrowserRouter([
   {
     element: <RequireAuth />,
     errorElement: <ErrorPage />,
+    HydrateFallback: RouteFallback,
     children: [
       {
-        element: <AppLayout />,
+        // Fetches the authz manifest and blocks until it lands, so every page
+        // below can answer "may I?" synchronously on its first render.
+        element: <RequireAuthz />,
         children: [
           {
-            // Per-route role requirements live in auth/access.ts, not here.
-            element: <RequirePageAccess />,
+            element: <AppLayout />,
             children: [
               {
-                index: true,
-                lazy: {
-                  Component: async () => (await import('@/pages/DashboardPage')).DashboardPage,
-                },
-              },
-              {
-                path: 'users',
-                lazy: {
-                  Component: async () => (await import('@/pages/UsersPage')).UsersPage,
-                },
-              },
-              {
-                path: 'users/new',
-                lazy: {
-                  Component: async () => (await import('@/pages/UserFormPage')).UserFormPage,
-                },
-              },
-              {
-                path: 'organizations',
-                lazy: {
-                  Component: async () =>
-                    (await import('@/pages/organizations/OrganizationsPage')).OrganizationsPage,
-                },
-              },
-              {
-                path: 'organizations/:id',
-                lazy: {
-                  Component: async () =>
-                    (await import('@/pages/organizations/OrganizationDetailPage'))
-                      .OrganizationDetailPage,
-                },
-              },
-              {
-                path: 'learn',
-                lazy: {
-                  Component: async () => (await import('@/pages/learn/LearnPage')).LearnPage,
-                },
-              },
-              {
-                path: 'learn/:id',
-                lazy: {
-                  Component: async () =>
-                    (await import('@/pages/learn/LearnDetailPage')).LearnDetailPage,
-                },
-              },
-              {
-                // No element: the sidebar tree is the navigation now, so this
-                // is just a container and react-router renders the Outlet.
-                path: 'settings',
+                // Which operation each page needs lives in auth/authz/pages.ts.
+                element: <RequirePageAccess />,
                 children: [
-                  { index: true, element: <Navigate to="/settings/appearance" replace /> },
                   {
-                    path: 'appearance',
+                    index: true,
                     lazy: {
-                      Component: async () =>
-                        (await import('@/pages/settings/AppearancePage')).AppearancePage,
+                      Component: async () => (await import('@/pages/DashboardPage')).DashboardPage,
                     },
                   },
                   {
-                    path: 'general',
+                    path: 'users',
                     lazy: {
-                      Component: async () =>
-                        (await import('@/pages/settings/GeneralPage')).GeneralPage,
+                      Component: async () => (await import('@/pages/UsersPage')).UsersPage,
                     },
                   },
                   {
-                    path: 'notifications',
+                    path: 'users/new',
                     lazy: {
-                      Component: async () =>
-                        (await import('@/pages/settings/NotificationsPage')).NotificationsPage,
+                      Component: async () => (await import('@/pages/UserFormPage')).UserFormPage,
                     },
                   },
                   {
-                    path: 'about',
+                    path: 'organizations',
                     lazy: {
-                      Component: async () => (await import('@/pages/settings/AboutPage')).AboutPage,
+                      Component: async () =>
+                        (await import('@/pages/organizations/OrganizationsPage')).OrganizationsPage,
                     },
+                  },
+                  {
+                    path: 'organizations/:id',
+                    lazy: {
+                      Component: async () =>
+                        (await import('@/pages/organizations/OrganizationDetailPage'))
+                          .OrganizationDetailPage,
+                    },
+                  },
+                  {
+                    path: 'permissions',
+                    lazy: {
+                      Component: async () =>
+                        (await import('@/pages/permissions/PermissionsPage')).PermissionsPage,
+                    },
+                  },
+                  {
+                    path: 'permissions/role/:role',
+                    lazy: {
+                      Component: async () =>
+                        (await import('@/pages/permissions/RolePermissionsPage'))
+                          .RolePermissionsPage,
+                    },
+                  },
+                  {
+                    path: 'permissions/user/:uid',
+                    lazy: {
+                      Component: async () =>
+                        (await import('@/pages/permissions/UserPermissionsPage'))
+                          .UserPermissionsPage,
+                    },
+                  },
+                  {
+                    path: 'learn',
+                    lazy: {
+                      Component: async () => (await import('@/pages/learn/LearnPage')).LearnPage,
+                    },
+                  },
+                  {
+                    path: 'learn/:id',
+                    lazy: {
+                      Component: async () =>
+                        (await import('@/pages/learn/LearnDetailPage')).LearnDetailPage,
+                    },
+                  },
+                  {
+                    path: 'learn/:id/section/:lsId',
+                    lazy: {
+                      Component: async () =>
+                        (await import('@/pages/learn/LearnSectionDetailPage')).LearnSectionDetailPage,
+                    },
+                  },
+                  {
+                    path: 'learn/:id/section/:lsId/item/:lsiId',
+                    lazy: {
+                      Component: async () =>
+                        (await import('@/pages/learn/LearnSectionItemDetailPage'))
+                          .LearnSectionItemDetailPage,
+                    },
+                  },
+                  {
+                    // No element: the sidebar tree is the navigation now, so this
+                    // is just a container and react-router renders the Outlet.
+                    path: 'settings',
+                    children: [
+                      { index: true, element: <Navigate to="/settings/appearance" replace /> },
+                      {
+                        path: 'appearance',
+                        lazy: {
+                          Component: async () =>
+                            (await import('@/pages/settings/AppearancePage')).AppearancePage,
+                        },
+                      },
+                      {
+                        path: 'general',
+                        lazy: {
+                          Component: async () =>
+                            (await import('@/pages/settings/GeneralPage')).GeneralPage,
+                        },
+                      },
+                      {
+                        path: 'notifications',
+                        lazy: {
+                          Component: async () =>
+                            (await import('@/pages/settings/NotificationsPage')).NotificationsPage,
+                        },
+                      },
+                      {
+                        path: 'about',
+                        lazy: {
+                          Component: async () => (await import('@/pages/settings/AboutPage')).AboutPage,
+                        },
+                      },
+                    ],
                   },
                 ],
               },

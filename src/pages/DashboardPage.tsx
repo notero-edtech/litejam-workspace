@@ -7,8 +7,7 @@ import { IconCoin, IconEye, IconLock, IconUserPlus, IconUsers } from '@tabler/ic
 
 import { StatCard } from '@/components/StatCard'
 import { useUsers } from '@/api/users'
-import { rolesForFeature } from '@/auth/access'
-import { useRoles } from '@/auth/useRoles'
+import { useAuthz } from '@/auth/authz/useAuthz'
 import { useTranslation } from 'react-i18next'
 
 /**
@@ -59,7 +58,7 @@ function LockedPanel({ label }: { label: string }) {
         {t('access.adminOnly')}
       </Text>
       <Text c="dimmed" fz="sm" mt={4}>
-        {t('access.requires', { roles: rolesForFeature('user:read').join(' / ') })}
+        {t('authz.reason.forbidden')}
       </Text>
     </Paper>
   )
@@ -69,9 +68,11 @@ export function DashboardPage() {
   const { t, i18n } = useTranslation()
   const [range, setRange] = useState<DatesRangeValue>(['2026-01-01', '2026-07-31'])
 
-  // GET /v1/user is admin-only, so a creator must not even issue the request.
-  const { can } = useRoles()
-  const canReadUsers = can('user:read')
+  // GET /v1/user is `restricted` server side, so a caller without the grant
+  // must not even issue the request. The manifest has already resolved by the
+  // time this renders, so the answer is correct on the first pass.
+  const { can } = useAuthz()
+  const canReadUsers = can('listUsers')
 
   const { data } = useUsers({ page: 1, limit: 100 }, { enabled: canReadUsers })
   const users = data?.items ?? []

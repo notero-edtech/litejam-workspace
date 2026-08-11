@@ -4,15 +4,24 @@ import axios, { AxiosError } from 'axios'
 import { getAccessToken } from '@/auth/userManager'
 
 /**
- * Where the backend lives from the browser's point of view.
+ * Where the backend lives from the browser's point of view, from
+ * `VITE_BASE_API_URL`.
  *
- * The Vite dev proxy (see vite.config.ts) forwards `/api/*` to the dev backend
- * at http://harry-port-3000.lifenovelstudio.com with the prefix stripped, so
- * `/v1/user` here reaches `harry-port-3000.lifenovelstudio.com/v1/user`.
- * Proxying keeps the browser same-origin, which avoids CORS preflights on the
- * Authorization header.
+ * When it is a path (the default `/api`), the Vite dev proxy — which reads the
+ * same variable, see vite.config.ts — forwards `/api/*` to the backend with the
+ * prefix stripped, so `/v1/user` here reaches `<backend>/v1/user`. Proxying
+ * keeps the browser same-origin, which avoids CORS preflights on the
+ * Authorization header. An absolute URL bypasses the proxy and calls the
+ * backend directly, which then has to allow this origin via CORS.
  */
-const BASE_PATH = '/api'
+const BASE_PATH = import.meta.env.VITE_BASE_API_URL
+
+// Empty means every request would fall back to the generated client's
+// compiled-in production host (see below) — loud failure beats silently
+// talking to production from a dev build.
+if (!BASE_PATH) {
+  throw new Error('VITE_BASE_API_URL is not set — see .env')
+}
 
 /**
  * Axios instance for the backend.
@@ -42,6 +51,21 @@ export const api = axios.create({
  * sources for one header is how they drift.
  */
 export const hendrix = new DefaultApi(new Configuration({ basePath: BASE_PATH }), BASE_PATH, api)
+
+/**
+ * Make a signed file URL (`fileUrl`, `fileUploadCoverUrl`) fetchable.
+ *
+ * The backend hands these back host-less — `/v1/file/<bucket>/<id>?x-sig=…` —
+ * so they need our API base in front to resolve against the right backend
+ * instead of the dev server's own origin. Anything that already carries a host
+ * (`https://…`, or protocol-relative `//…`) is a complete URL and is returned
+ * untouched. The signed query params ride along either way.
+ */
+export function resolveFileUrl(fileUrl: string): string {
+  if (/^[a-z][a-z\d+\-.]*:/i.test(fileUrl) || fileUrl.startsWith('//')) return fileUrl
+  const base = BASE_PATH.endsWith('/') ? BASE_PATH.slice(0, -1) : BASE_PATH
+  return fileUrl.startsWith('/') ? `${base}${fileUrl}` : `${base}/${fileUrl}`
+}
 
 export class ApiError extends Error {
   readonly status: number
