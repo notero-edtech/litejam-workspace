@@ -1,38 +1,37 @@
 import { useMemo } from 'react'
-import { useAuth } from 'react-oidc-context'
 
-import {
-  canAccessPath,
-  canUseFeature,
-  hasAppAccess,
-  rolesFromAccessToken,
-  type AppRole,
-  type Feature,
-} from '@/auth/access'
+import { operationsForFeature, type Feature } from '@/auth/access'
+import { useAuthz } from '@/auth/authz/useAuthz'
 
 export interface RolesApi {
-  roles: AppRole[]
-  /** True when the user holds at least one recognised app role. */
-  hasAppAccess: boolean
+  /** Role names the server reports. Informational — they authorize nothing. */
+  roles: readonly string[]
   can: (feature: Feature) => boolean
   canAccessPath: (pathname: string) => boolean
 }
 
 /**
- * Roles for the current session. Keyed off the access token itself so the value
- * refreshes automatically after a silent renew.
+ * Feature-level permissions for the current session.
+ *
+ * A compatibility shim: it keeps the shape the ~20 existing `<Restricted
+ * feature=…>` call sites expect while the answers now come from the server
+ * manifest via `useAuthz()`. New code should call `useAuthz()` and name an
+ * operation, which is both more precise and owner-aware.
  */
 export function useRoles(): RolesApi {
-  const auth = useAuth()
-  const token = auth.user?.access_token
+  const { roles, can, canAccessPath } = useAuthz()
 
-  return useMemo(() => {
-    const roles = rolesFromAccessToken(token)
-    return {
+  return useMemo(
+    () => ({
       roles,
-      hasAppAccess: hasAppAccess(roles),
-      can: (feature: Feature) => canUseFeature(feature, roles),
-      canAccessPath: (pathname: string) => canAccessPath(pathname, roles),
-    }
-  }, [token])
+      // An empty operation list means the feature has no endpoint behind it, so
+      // it is never allowed — unlike a page, where "no operation" means open.
+      can: (feature: Feature) => {
+        const operations = operationsForFeature(feature)
+        return operations.length > 0 && operations.some((operation) => can(operation))
+      },
+      canAccessPath,
+    }),
+    [roles, can, canAccessPath],
+  )
 }

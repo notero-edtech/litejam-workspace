@@ -1,5 +1,6 @@
 import dayjs from 'dayjs'
 import localizedFormat from 'dayjs/plugin/localizedFormat'
+import relativeTime from 'dayjs/plugin/relativeTime'
 import 'dayjs/locale/en'
 import 'dayjs/locale/th'
 import 'dayjs/locale/zh-cn'
@@ -11,6 +12,9 @@ import th from './locales/th.json'
 import zh from './locales/zh.json'
 
 dayjs.extend(localizedFormat)
+// `fromNow()` — the phrasing comes from the dayjs locale loaded above, so it
+// follows the language picker along with the date formats.
+dayjs.extend(relativeTime)
 
 export const LANGUAGE_KEY = 'app:language'
 

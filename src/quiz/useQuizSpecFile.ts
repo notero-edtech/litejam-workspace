@@ -8,8 +8,8 @@ import { parseQuizSpecJson, type QuizSpec } from './spec'
  *
  * Plain `fetch` rather than the API client on purpose: the URL already carries
  * its own signature, so attaching a Bearer token would leak it to a storage
- * host for no benefit. `resolveFileUrl` returns a same-origin `/api/…` path, so
- * there is no cross-origin request here either.
+ * host for no benefit. `resolveFileUrl` puts the API base in front, so while the
+ * backend keeps returning host-less paths this stays same-origin too.
  */
 export function useQuizSpecFile(fileUrl: string | null | undefined) {
   return useQuery({

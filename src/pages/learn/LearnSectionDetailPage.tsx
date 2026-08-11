@@ -12,36 +12,34 @@ import {
   Text,
   ThemeIcon,
 } from '@mantine/core'
-import { modals } from '@mantine/modals'
-import { notifications } from '@mantine/notifications'
-import {
-  IconAlertTriangle,
-  IconArrowLeft,
-  IconDots,
-  IconFileStack,
-  IconPencil,
-  IconPlus,
-  IconTrash,
-} from '@tabler/icons-react'
+import { IconAlertTriangle, IconArrowLeft, IconDots, IconFileStack } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 
 import { errorMessage } from '@/api/client'
 import {
-  useDeleteLearnSection,
-  useDeleteLearnSectionItem,
+  LEARN_CHILD_QUERY,
+  formatDurationMs,
   useLearn,
   useLearnSection,
   useLearnSectionItems,
-  type LearnSectionItem,
 } from '@/api/learn'
 import { AppBreadcrumbs } from '@/components/AppBreadcrumbs'
-import { Restricted } from '@/auth/Restricted'
-import { useRoles } from '@/auth/useRoles'
-import { SectionFormModal } from '@/pages/learn/SectionFormModal'
-import { SectionItemFormModal } from '@/pages/learn/SectionItemFormModal'
-
-const ITEMS_QUERY = { page: 1, limit: 100 }
+import { DescriptionText } from '@/components/DescriptionText'
+import {
+  DeleteLearnSectionMenuItem,
+  EditLearnSectionButton,
+} from '@/pages/learn/actions/LearnSectionActions'
+import {
+  CreateLearnSectionItemButton,
+  DeleteLearnSectionItemMenuItem,
+  EditLearnSectionItemMenuItem,
+} from '@/pages/learn/actions/LearnSectionItemActions'
+import {
+  ToggleLearnSectionEnabledMenuItem,
+  ToggleLearnSectionItemEnabledMenuItem,
+} from '@/pages/learn/actions/ToggleEnabledActions'
+import { HiddenBadge } from '@/pages/learn/HiddenBadge'
 
 export function LearnSectionDetailPage() {
   const { t } = useTranslation()
@@ -50,86 +48,18 @@ export function LearnSectionDetailPage() {
   const id = Number(params.id)
   const lsId = Number(params.lsId)
 
-  const { can } = useRoles()
-  const canManage = can('learn:manage')
-
   const { data: learn } = useLearn(id)
   const { data: section, isLoading, error } = useLearnSection(id, lsId)
-  const { data: itemsData, isLoading: itemsLoading } = useLearnSectionItems(id, lsId, ITEMS_QUERY)
+  const {
+    data: itemsData,
+    isLoading: itemsLoading,
+  } = useLearnSectionItems(id, lsId, LEARN_CHILD_QUERY)
   const items = itemsData?.items ?? []
 
-  const deleteSection = useDeleteLearnSection()
-  const deleteItem = useDeleteLearnSectionItem()
+  // Sections and their items are owner-guarded on the parent Learn.
+  const ownerUid = learn?.ownerUser?.uid ?? null
 
   const backToLearn = () => void navigate(`/learn/${id}`)
-
-  const confirmDeleteSection = () => {
-    if (!section) return
-    modals.openConfirmModal({
-      title: t('learn.deleteSectionTitle', { name: section.name }),
-      children: <Text size="sm">{t('learn.deleteSectionBody')}</Text>,
-      labels: { confirm: t('learn.delete'), cancel: t('common.cancel') },
-      confirmProps: { color: 'red' },
-      onConfirm: () =>
-        deleteSection.mutate(
-          { id, lsId },
-          {
-            onSuccess: () => {
-              notifications.show({
-                title: t('learn.sectionDeleted'),
-                message: section.name,
-                color: 'teal',
-              })
-              backToLearn()
-            },
-            onError: (err) =>
-              notifications.show({
-                title: t('learn.sectionDeleteFailed'),
-                message: errorMessage(err),
-                color: 'red',
-              }),
-          },
-        ),
-    })
-  }
-
-  const openAddItem = () =>
-    modals.open({
-      title: t('learn.addItemTitle'),
-      children: <SectionItemFormModal learnId={id} sectionId={lsId} />,
-    })
-
-  const openEditItem = (item: LearnSectionItem) =>
-    modals.open({
-      title: t('learn.editItemTitle'),
-      children: <SectionItemFormModal learnId={id} sectionId={lsId} item={item} />,
-    })
-
-  const confirmDeleteItem = (item: LearnSectionItem) =>
-    modals.openConfirmModal({
-      title: t('learn.deleteItemTitle', { name: item.name }),
-      children: <Text size="sm">{t('learn.deleteItemBody')}</Text>,
-      labels: { confirm: t('learn.delete'), cancel: t('common.cancel') },
-      confirmProps: { color: 'red' },
-      onConfirm: () =>
-        deleteItem.mutate(
-          { id, lsId, lsiId: item.id },
-          {
-            onSuccess: () =>
-              notifications.show({
-                title: t('learn.itemDeleted'),
-                message: item.name,
-                color: 'teal',
-              }),
-            onError: (err) =>
-              notifications.show({
-                title: t('learn.itemDeleteFailed'),
-                message: errorMessage(err),
-                color: 'red',
-              }),
-          },
-        ),
-    })
 
   if (isLoading) {
     return (
@@ -164,55 +94,41 @@ export function LearnSectionDetailPage() {
 
       <Group justify="space-between" align="flex-start" wrap="wrap">
         <div style={{ minWidth: 0 }}>
-          <Text fz={26} fw={600} lh={1.2}>
-            {section.name}
-          </Text>
-          {section.description && (
-            <Text c="dimmed" fz="sm" mt={4}>
-              {section.description}
+          {/* Names come from operators and are sometimes one long unbroken string;
+              without this the heading refuses to wrap and widens the whole page. */}
+          <Group gap="sm" wrap="wrap">
+            <Text fz={26} fw={600} lh={1.2} style={{ overflowWrap: 'anywhere' }}>
+              {section.name}
             </Text>
+            <HiddenBadge isEnable={section.isEnable} />
+          </Group>
+          {section.description && (
+            <DescriptionText mt={4}>{section.description}</DescriptionText>
           )}
         </div>
 
         <Group gap="xs">
-          <Restricted feature="learn:manage">
-            <Button
-              variant="default"
-              leftSection={<IconPencil size={16} />}
-              onClick={() =>
-                modals.open({
-                  title: t('learn.editSectionTitle'),
-                  children: <SectionFormModal learnId={id} section={section} />,
-                })
-              }
-            >
-              {t('learn.edit')}
-            </Button>
-          </Restricted>
-          {canManage ? (
-            <Menu position="bottom-end" withinPortal>
-              <Menu.Target>
-                <ActionIcon variant="default" size={36} aria-label={section.name}>
-                  <IconDots size={16} />
-                </ActionIcon>
-              </Menu.Target>
-              <Menu.Dropdown>
-                <Menu.Item
-                  color="red"
-                  leftSection={<IconTrash size={16} />}
-                  onClick={confirmDeleteSection}
-                >
-                  {t('learn.delete')}
-                </Menu.Item>
-              </Menu.Dropdown>
-            </Menu>
-          ) : (
-            <Restricted feature="learn:manage">
+          <EditLearnSectionButton learnId={id} ownerUid={ownerUid} section={section} />
+          <Menu position="bottom-end" withinPortal>
+            <Menu.Target>
               <ActionIcon variant="default" size={36} aria-label={section.name}>
                 <IconDots size={16} />
               </ActionIcon>
-            </Restricted>
-          )}
+            </Menu.Target>
+            <Menu.Dropdown>
+              <ToggleLearnSectionEnabledMenuItem
+                learnId={id}
+                ownerUid={ownerUid}
+                section={section}
+              />
+              <DeleteLearnSectionMenuItem
+                learnId={id}
+                ownerUid={ownerUid}
+                section={section}
+                onDeleted={backToLearn}
+              />
+            </Menu.Dropdown>
+          </Menu>
         </Group>
       </Group>
 
@@ -224,16 +140,7 @@ export function LearnSectionDetailPage() {
               ({items.length})
             </Text>
           </Text>
-          <Restricted feature="learn:manage">
-            <Button
-              variant="light"
-              size="compact-sm"
-              leftSection={<IconPlus size={16} />}
-              onClick={openAddItem}
-            >
-              {t('learn.addItem')}
-            </Button>
-          </Restricted>
+          <CreateLearnSectionItemButton learnId={id} sectionId={lsId} ownerUid={ownerUid} />
         </Group>
 
         <Paper p={items.length > 0 ? 'xs' : 'xl'}>
@@ -263,44 +170,57 @@ export function LearnSectionDetailPage() {
                   style={{ cursor: 'pointer', borderRadius: 'var(--mantine-radius-sm)' }}
                   onClick={() => void navigate(`/learn/${id}/section/${lsId}/item/${item.id}`)}
                 >
-                  <Text fz="sm" truncate style={{ minWidth: 0 }}>
-                    {item.name}
-                  </Text>
+                  <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+                    <Text fz="sm" truncate style={{ minWidth: 0 }}>
+                      {item.name}
+                    </Text>
+                    <HiddenBadge isEnable={item.isEnable} />
+                  </Group>
                   <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
+                    {/* Hidden at zero rather than shown as 0:00 — the backend counts a
+                        file it has not probed yet as 0, and "0:00" would read as empty. */}
+                    {item.durationMs != null && item.durationMs > 0 && (
+                      <Text fz="xs" c="dimmed">
+                        {formatDurationMs(item.durationMs)}
+                      </Text>
+                    )}
                     <Badge variant="light" color="gray">
                       {t('learn.mediaCount', { count: item.mediaItemCount ?? 0 })}
                     </Badge>
-                    {canManage && (
-                      // Row navigates on click, so the menu must not bubble.
-                      <div onClick={(event) => event.stopPropagation()}>
-                        <Menu position="bottom-end" withinPortal>
-                          <Menu.Target>
-                            <ActionIcon
-                              variant="subtle"
-                              color="gray"
-                              aria-label={t('learn.itemActions', { name: item.name })}
-                            >
-                              <IconDots size={16} />
-                            </ActionIcon>
-                          </Menu.Target>
-                          <Menu.Dropdown>
-                            <Menu.Item
-                              leftSection={<IconPencil size={16} />}
-                              onClick={() => openEditItem(item)}
-                            >
-                              {t('learn.edit')}
-                            </Menu.Item>
-                            <Menu.Item
-                              color="red"
-                              leftSection={<IconTrash size={16} />}
-                              onClick={() => confirmDeleteItem(item)}
-                            >
-                              {t('learn.delete')}
-                            </Menu.Item>
-                          </Menu.Dropdown>
-                        </Menu>
-                      </div>
-                    )}
+                    {/* Row navigates on click, so the menu must not bubble. */}
+                    <div onClick={(event) => event.stopPropagation()}>
+                      <Menu position="bottom-end" withinPortal>
+                        <Menu.Target>
+                          <ActionIcon
+                            variant="subtle"
+                            color="gray"
+                            aria-label={t('learn.itemActions', { name: item.name })}
+                          >
+                            <IconDots size={16} />
+                          </ActionIcon>
+                        </Menu.Target>
+                        <Menu.Dropdown>
+                          <EditLearnSectionItemMenuItem
+                            learnId={id}
+                            sectionId={lsId}
+                            ownerUid={ownerUid}
+                            item={item}
+                          />
+                          <ToggleLearnSectionItemEnabledMenuItem
+                            learnId={id}
+                            sectionId={lsId}
+                            ownerUid={ownerUid}
+                            item={item}
+                          />
+                          <DeleteLearnSectionItemMenuItem
+                            learnId={id}
+                            sectionId={lsId}
+                            ownerUid={ownerUid}
+                            item={item}
+                          />
+                        </Menu.Dropdown>
+                      </Menu>
+                    </div>
                   </Group>
                 </Group>
               ))}

@@ -1,29 +1,31 @@
 import { Button, Center, Group, Paper, Stack, Text, ThemeIcon, Title } from '@mantine/core'
 import { IconArrowLeft, IconLock, IconLogout, IconUsersGroup } from '@tabler/icons-react'
 import { useAuth } from 'react-oidc-context'
-import { useLocation, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 
 import { WallpaperBackdrop } from '@/appearance/WallpaperBackdrop'
-import { rolesForPath } from '@/auth/access'
 import { clearActiveSub } from '@/auth/profiles'
-import { useRoles } from '@/auth/useRoles'
 import { useTranslation } from 'react-i18next'
 
 interface NoAccessPageProps {
   /** `app` blocks the whole workspace; `page` blocks one route inside it. */
   variant: 'app' | 'page'
+  /**
+   * Roles the server reports for this account, shown as context. Passed in
+   * rather than read from `useAuthz()` because the app-level variant renders
+   * *outside* the provider — it is what the gate shows when it decides the
+   * account may not enter at all.
+   */
+  roles?: readonly string[]
 }
 
-export function NoAccessPage({ variant }: NoAccessPageProps) {
+export function NoAccessPage({ variant, roles = [] }: NoAccessPageProps) {
   const { t } = useTranslation()
   const auth = useAuth()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
-  const { roles } = useRoles()
 
   const profile = auth.user?.profile
   const who = profile?.name ?? profile?.preferred_username ?? 'This account'
-  const required = variant === 'app' ? ['admin', 'creator'] : rolesForPath(pathname)
 
   const switchAccount = () => {
     clearActiveSub()
@@ -59,7 +61,7 @@ export function NoAccessPage({ variant }: NoAccessPageProps) {
         </Text>
 
         <Text fz="sm" c="dimmed">
-          {t('access.requires', { roles: required.join(' / ') })}
+          {t('authz.reason.forbidden')}
         </Text>
 
         {variant === 'page' ? (

@@ -27,19 +27,19 @@ import {
   IconUserPlus,
   IconUsersGroup,
   IconX,
+  IconShieldLock,
 } from '@tabler/icons-react'
 import { DataTable } from 'mantine-datatable'
 import dayjs from 'dayjs'
 import { useAuth } from 'react-oidc-context'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 
 import { errorMessage } from '@/api/client'
 import { displayNameOf, useSetUserEnabled, useUsers, type AdminUser } from '@/api/users'
 import { filterAppRoles } from '@/auth/access'
 import { initials } from '@/auth/profiles'
 import { Restricted } from '@/auth/Restricted'
-import { useRoles } from '@/auth/useRoles'
 import { SuspendUserModal } from '@/pages/SuspendUserModal'
 import { UserRowDetail } from '@/pages/UserRowDetail'
 
@@ -62,8 +62,7 @@ const ENABLED_BY_FILTER: Record<StatusFilter, boolean | undefined> = {
 export function UsersPage() {
   const { t } = useTranslation()
   const auth = useAuth()
-  const { can } = useRoles()
-  const canSuspend = can('user:suspend')
+  const navigate = useNavigate()
 
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
@@ -343,35 +342,43 @@ export function UsersPage() {
               title: '',
               width: 52,
               textAlign: 'right' as const,
-              // The column stays for every role. Without user:suspend — or on the
-              // signed-in user's own row, which the API forbids suspending — the
-              // trigger is shown disabled with a reason instead of disappearing.
+              // The menu always opens; each item says for itself whether it is
+              // available and why not. It used to be a single-item menu behind a
+              // ternary, which had nowhere to put a second action.
               render: (user: AdminUser) => {
                 const isSelf = user.uid === currentSub
-                const trigger = (
-                  <ActionIcon
-                    variant="subtle"
-                    color="gray"
-                    aria-label={t('users.rowActions', { name: displayNameOf(user) })}
-                  >
-                    <IconDots size={16} />
-                  </ActionIcon>
-                )
 
                 return (
                   // Row expansion triggers on click, so the menu has to
                   // stop the event or opening it would also toggle the row.
                   <div onClick={(event) => event.stopPropagation()}>
-                    {!canSuspend ? (
-                      <Restricted feature="user:suspend">{trigger}</Restricted>
-                    ) : isSelf ? (
-                      <Restricted disabled reason={t('users.cannotSuspendSelf')}>
-                        {trigger}
-                      </Restricted>
-                    ) : (
-                      <Menu position="bottom-end" withinPortal>
-                        <Menu.Target>{trigger}</Menu.Target>
-                        <Menu.Dropdown>
+                    <Menu position="bottom-end" withinPortal>
+                      <Menu.Target>
+                        <ActionIcon
+                          variant="subtle"
+                          color="gray"
+                          aria-label={t('users.rowActions', { name: displayNameOf(user) })}
+                        >
+                          <IconDots size={16} />
+                        </ActionIcon>
+                      </Menu.Target>
+                      <Menu.Dropdown>
+                        <Restricted operation="getAuthzUserPermissions">
+                          <Menu.Item
+                            leftSection={<IconShieldLock size={16} />}
+                            onClick={() => void navigate(`/permissions/user/${user.uid}`)}
+                          >
+                            {t('permissions.managePermissions')}
+                          </Menu.Item>
+                        </Restricted>
+                        {/* Suspending yourself is refused by the API, so that
+                            case is blocked here with its own reason rather than
+                            left to come back as a 403. */}
+                        <Restricted
+                          operation="setUserEnabled"
+                          disabled={isSelf}
+                          reason={isSelf ? t('users.cannotSuspendSelf') : undefined}
+                        >
                           {user.enabled ? (
                             <Menu.Item
                               color="red"
@@ -388,9 +395,9 @@ export function UsersPage() {
                               {t('users.restore')}
                             </Menu.Item>
                           )}
-                        </Menu.Dropdown>
-                      </Menu>
-                    )}
+                        </Restricted>
+                      </Menu.Dropdown>
+                    </Menu>
                   </div>
                 )
               },

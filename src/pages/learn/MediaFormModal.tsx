@@ -5,6 +5,7 @@ import {
   Group,
   Select,
   Stack,
+  Switch,
   TagsInput,
   Text,
   Textarea,
@@ -155,11 +156,15 @@ export function MediaFormModal({
       name: item?.name ?? '',
       description: item?.description ?? '',
       tags: item?.tags ?? [],
+      // The API defaults this to false on create, so an unset item and a new
+      // one start from the same place.
+      canDownload: item?.canDownload ?? false,
     },
     validate: zod4Resolver(
       z.object({
         name: z.string().trim().min(1, t('learn.mediaNameRequired')),
         description: z.string(),
+        canDownload: z.boolean(),
         // Checked on the array, not each element: an error on `tags.0` never
         // reaches the input, which would block submit with nothing shown.
         tags: z
@@ -169,6 +174,19 @@ export function MediaFormModal({
       }),
     ),
   })
+
+  /**
+   * Seed the name from a picked file so it does not have to be retyped. Only
+   * when the field is still empty — anything already typed, or an edited item's
+   * own name, wins over the file.
+   */
+  const suggestName = (fileName: string) => {
+    if (form.getValues().name.trim()) return
+    // Extension dropped: it is a display name, not a file name. A dotfile has
+    // nothing left after stripping, so it keeps its full name.
+    const base = fileName.replace(/\.[^.]+$/, '').trim()
+    form.setFieldValue('name', base || fileName.trim())
+  }
 
   const selectType = (next: string | null) => {
     if (!next || next === mediaType) return
@@ -257,6 +275,7 @@ export function MediaFormModal({
     const name = values.name.trim()
     const description = values.description.trim() || undefined
     const tags = values.tags
+    const canDownload = values.canDownload
     const ids = { id: learnId, lsId: sectionId, lsiId: sectionItemId }
 
     try {
@@ -273,6 +292,7 @@ export function MediaFormModal({
           description,
           mediaType,
           tags,
+          canDownload,
           mp3FileUploadId,
           jsonFileUploadId,
         })
@@ -292,7 +312,15 @@ export function MediaFormModal({
         if (item) {
           // `fileUploadId` stays undefined in keep mode, and the hook then omits
           // it so the linked file is left alone.
-          await update.mutateAsync({ ...ids, miId: item.id, name, description, tags, fileUploadId })
+          await update.mutateAsync({
+            ...ids,
+            miId: item.id,
+            name,
+            description,
+            tags,
+            fileUploadId,
+            canDownload,
+          })
           notifications.show({ title: t('learn.mediaUpdated'), message: name, color: 'teal' })
         } else {
           const created = await match.mutateAsync({
@@ -302,6 +330,7 @@ export function MediaFormModal({
             fileUploadId: fileUploadId as number,
             mediaType,
             tags,
+            canDownload,
           })
           const updated = existingIds?.includes(created.id) ?? false
           notifications.show({
@@ -350,6 +379,7 @@ export function MediaFormModal({
               modes={CREATE_MODES}
               value={mp3Source}
               onChange={setMp3Source}
+              onPickName={suggestName}
               accept={mediaAcceptAttr(MP3_MIME)}
               supportHint={mediaSupportHint(MP3_MIME)}
               mimetype={MP3_MIME}
@@ -361,6 +391,7 @@ export function MediaFormModal({
               modes={CREATE_MODES}
               value={jsonSource}
               onChange={setJsonSource}
+              onPickName={suggestName}
               accept={mediaAcceptAttr(JSON_MIME)}
               supportHint={mediaSupportHint(JSON_MIME)}
               mimetype={JSON_MIME}
@@ -391,6 +422,7 @@ export function MediaFormModal({
             modes={pickerModes}
             value={fileSource}
             onChange={setFileSource}
+            onPickName={suggestName}
             accept={mediaAcceptAttr(mimetype)}
             supportHint={mediaSupportHint(mimetype)}
             mimetype={mimetype}
@@ -424,6 +456,17 @@ export function MediaFormModal({
           maxRows={5}
           key={form.key('description')}
           {...form.getInputProps('description')}
+        />
+
+        {/* The description spells out that this is a hint to the learner app
+            rather than a lock: the API serves the file the same way either
+            way, so anyone with the URL can still fetch it. Saying so here is
+            what stops it being mistaken for content protection. */}
+        <Switch
+          label={t('learn.mediaCanDownloadLabel')}
+          description={t('learn.mediaCanDownloadHint')}
+          key={form.key('canDownload')}
+          {...form.getInputProps('canDownload', { type: 'checkbox' })}
         />
 
         <Group justify="flex-end" gap="sm">

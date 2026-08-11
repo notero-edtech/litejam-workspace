@@ -23,7 +23,7 @@
     "@mantine/notifications": "^9.4.2",
     "@mantine/nprogress": "^9.4.2",
     "@mantine/spotlight": "^9.4.2",
-    "@notero/litejam-api-client": "git+ssh://git@github.com/notero-edtech/notero-server-openapi-axios-client.git",
+    "@notero/litejam-api-client": "git+ssh://git@github.com/notero-edtech/notero-server-openapi-axios-client.git#bb3b49be99171d3c53ae7ac5437140b31803cd09",
     "@tabler/icons-react": "^3.45.0",
     "@tanstack/react-query": "^5.101.4",
     "axios": "^1.18.1",

@@ -43,6 +43,13 @@ interface FileSourcePickerProps {
   mimetype?: string[]
   /** Shown in `keep` mode so it is clear what is being kept. */
   currentFileUrl?: string | null
+  /**
+   * The file name behind a pick, so a form can seed a name field from it. Only
+   * fired for `upload` and `existing`, where a pick is a single deliberate
+   * action — a URL is typed character by character and has no name until it is
+   * fetched.
+   */
+  onPickName?: (fileName: string) => void
   disabled?: boolean
   error?: string | null
 }
@@ -64,6 +71,7 @@ export function FileSourcePicker({
   supportHint,
   mimetype,
   currentFileUrl,
+  onPickName,
   disabled,
   error,
 }: FileSourcePickerProps) {
@@ -128,7 +136,10 @@ export function FileSourcePicker({
             disabled={disabled}
             description={supportHint ? t('learn.mediaSupportHint', { list: supportHint }) : undefined}
             value={value.file}
-            onChange={(file) => onChange({ mode: 'upload', file })}
+            onChange={(file) => {
+              onChange({ mode: 'upload', file })
+              if (file) onPickName?.(file.name)
+            }}
           />
         )}
 
@@ -156,9 +167,12 @@ export function FileSourcePicker({
                 label: row.fileName || `#${row.id}`,
               }))}
               value={value.fileUploadId == null ? null : String(value.fileUploadId)}
-              onChange={(id) =>
+              onChange={(id) => {
                 onChange({ mode: 'existing', fileUploadId: id == null ? null : Number(id) })
-              }
+                if (id == null) return
+                const picked = rows.find((row) => String(row.id) === id)
+                if (picked?.fileName) onPickName?.(picked.fileName)
+              }}
             />
             {/* Converted (HLS) and Guitar Pro files no longer report a MIME type
                 that matches the media type, so the filter has to be escapable. */}
