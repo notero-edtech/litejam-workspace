@@ -63,11 +63,17 @@ jobs:
       # BuildKit forwards the agent from the *client* side, so this works even
       # though the daemon is a remote dind. The key is never written into a
       # layer — see the `--mount=type=ssh` step in Dockerfile.
+      # The secret holds the key base64-encoded, on one line. A raw PEM has to
+      # survive both the secret store and shell interpolation with every newline
+      # intact, and when one does not, `ssh-add` says only "error in libcrypto"
+      # — a single-line payload takes that whole class of failure away.
       - name: Start an ssh-agent holding the API-client deploy key
         run: |
           set -eu
           eval "$(ssh-agent -s)"
-          echo "${{ secrets.API_CLIENT_DEPLOY_KEY }}" | tr -d '\r' | ssh-add - >/dev/null
+          printf '%s' "${{ secrets.API_CLIENT_DEPLOY_KEY_B64 }}" \
+            | base64 -d \
+            | ssh-add - >/dev/null
           echo "SSH_AUTH_SOCK=${SSH_AUTH_SOCK}" >> "$GITHUB_ENV"
           ssh-add -l
 
