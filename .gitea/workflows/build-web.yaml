@@ -1,0 +1,108 @@
+name: build-web
+
+# Build & push the frontend (web) image to the Gitea container registry, then
+# bump the tag in the config repo so Argo CD rolls it out.
+#
+# Unlike the server image, this one needs an SSH key at build time: the API
+# client is a private git dependency on github.com, not a registry package. See
+# the note at the top of Dockerfile.
+on:
+  push:
+    branches: [ master, main, develop, server-driven-authz ]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'bun.lock'
+      - 'tsconfig*.json'
+      - 'vite.config.ts'
+      - 'postcss.config.cjs'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.env'
+      - '.gitea/workflows/build-web.yaml'
+
+concurrency:
+  group: build-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      DOCKER_HOST: tcp://localhost:2376
+      DOCKER_CERT_PATH: /certs/client
+      DOCKER_TLS_VERIFY: "1"
+      REGISTRY: gitea.lan
+      IMAGE: gitea.lan/notero/workspace
+      # Baked into the bundle — Vite reads these at build time, so the image is
+      # pinned to one environment. `/api` is a path, not a host: the chart's
+      # HTTPRoute rewrites `^/api/` to the `server` service in the release
+      # namespace, which keeps the browser same-origin.
+      VITE_BASE_API_URL: /api
+      VITE_KEYCLOAK_URL: https://keycloak.lifenovelstudio.com
+      VITE_KEYCLOAK_REALM: local
+      VITE_KEYCLOAK_CLIENT_ID: litejam-workspace
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify docker reaches the dind daemon
+        run: docker version
+
+      - name: Compute short SHA
+        id: vars
+        run: echo "sha=$(echo "${GITHUB_SHA}" | cut -c1-7)" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to the Gitea container registry
+        run: |
+          echo "${{ secrets.REGISTRY_TOKEN }}" \
+            | docker login "${REGISTRY}" -u "${{ secrets.REGISTRY_USERNAME }}" --password-stdin
+
+      # BuildKit forwards the agent from the *client* side, so this works even
+      # though the daemon is a remote dind. The key is never written into a
+      # layer — see the `--mount=type=ssh` step in Dockerfile.
+      - name: Start an ssh-agent holding the API-client deploy key
+        run: |
+          set -eu
+          eval "$(ssh-agent -s)"
+          echo "${{ secrets.API_CLIENT_DEPLOY_KEY }}" | tr -d '\r' | ssh-add - >/dev/null
+          echo "SSH_AUTH_SOCK=${SSH_AUTH_SOCK}" >> "$GITHUB_ENV"
+          ssh-add -l
+
+      - name: Build and push image
+        run: |
+          set -eu
+          SHA="${{ steps.vars.outputs.sha }}"
+          DOCKER_BUILDKIT=1 docker build \
+            --ssh default \
+            --build-arg "VITE_BASE_API_URL=${VITE_BASE_API_URL}" \
+            --build-arg "VITE_KEYCLOAK_URL=${VITE_KEYCLOAK_URL}" \
+            --build-arg "VITE_KEYCLOAK_REALM=${VITE_KEYCLOAK_REALM}" \
+            --build-arg "VITE_KEYCLOAK_CLIENT_ID=${VITE_KEYCLOAK_CLIENT_ID}" \
+            -t "${IMAGE}:${SHA}" -t "${IMAGE}:latest" .
+          docker push "${IMAGE}:${SHA}"
+          docker push "${IMAGE}:latest"
+          echo "Pushed ${IMAGE}:${SHA} and :latest"
+
+      # ---- GitOps write-back: bump image tag in the config repo → Argo CD syncs.
+      # IN-CLUSTER Gitea URL (the job container resolves cluster DNS, not gitea.lan).
+      - name: Bump image tag in the config repo
+        env:
+          GIT_USER: harry
+          GIT_TOKEN: ${{ secrets.CONFIG_REPO_TOKEN }}
+          CONFIG_REPO: gitea.gitea.svc.cluster.local:3000/notero/litejam-workspace-argo.git
+        run: |
+          set -eu
+          SHA="${{ steps.vars.outputs.sha }}"
+          git config --global user.email "ci@gitea.lan"
+          git config --global user.name  "gitea-ci"
+          git clone "http://${GIT_USER}:${GIT_TOKEN}@${CONFIG_REPO}" cfg
+          cd cfg
+          sed -i -E "s|^( *tag: ).*|\1\"${SHA}\"|" values.yaml
+          if git diff --quiet; then echo "config already at ${SHA}"; exit 0; fi
+          git add values.yaml
+          git commit -m "ci: bump workspace image to ${SHA}"
+          git push origin HEAD:main
+          echo "Config repo bumped to ${SHA}"

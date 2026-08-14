@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { PermissionEntry } from '@/auth/authz/glob'
 import { EffectControl, type EffectValue } from './EffectControl'
+import { isKnownEffect } from '@/api/authz-admin'
 import type { ProvenanceNote } from './provenance'
 
 /** Method colours, so the verb is scannable down a long list. */
@@ -23,6 +24,14 @@ function useNoteText() {
   // "denied" into a sentence: the three locales put the verb in different
   // places, and a translator cannot fix a sentence assembled at runtime.
   return (note: ProvenanceNote): string => {
+    // An effect this build does not know has no sentence written for it, so say
+    // what the grant is and quote the effect verbatim. The old ternary called
+    // anything that was not ALLOW a denial, which for a third effect would have
+    // asserted the opposite of the truth in fluent prose.
+    if (!isKnownEffect(note.effect)) {
+      const scope = note.kind === 'everyoneKey' ? '' : ` ${note.pattern}`
+      return `${note.effect}${scope}`
+    }
     const suffix = note.effect === 'ALLOW' ? 'Allow' : 'Deny'
     switch (note.kind) {
       case 'everyoneKey':

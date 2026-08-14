@@ -8,6 +8,7 @@ import { z } from 'zod'
 
 import { errorMessage } from '@/api/client'
 import { useCreateLearnSection, useUpdateLearnSection, type LearnSection } from '@/api/learn'
+import { useUnsavedGuard } from '@/components/UnsavedGuard'
 
 interface SectionFormModalProps {
   /** The learn this section belongs to. */
@@ -21,6 +22,7 @@ export function SectionFormModal({ learnId, section }: SectionFormModalProps) {
   const { t } = useTranslation()
   const create = useCreateLearnSection()
   const update = useUpdateLearnSection()
+  const guard = useUnsavedGuard()
 
   const schema = z.object({
     name: z.string().trim().min(1, t('learn.sectionNameRequired')),
@@ -34,6 +36,7 @@ export function SectionFormModal({ learnId, section }: SectionFormModalProps) {
       description: section?.description ?? '',
     },
     validate: zod4Resolver(schema),
+    onValuesChange: guard.markDirty,
   })
 
   const pending = create.isPending || update.isPending
@@ -106,7 +109,7 @@ export function SectionFormModal({ learnId, section }: SectionFormModalProps) {
         />
 
         <Group justify="flex-end" gap="sm">
-          <Button variant="default" onClick={() => modals.closeAll()}>
+          <Button variant="default" onClick={guard.requestClose}>
             {t('common.cancel')}
           </Button>
           <Button type="submit" loading={pending}>
@@ -114,6 +117,7 @@ export function SectionFormModal({ learnId, section }: SectionFormModalProps) {
           </Button>
         </Group>
       </Stack>
+      {guard.confirm}
     </form>
   )
 }

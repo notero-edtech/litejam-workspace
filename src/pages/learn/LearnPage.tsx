@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
 import { errorMessage } from '@/api/client'
-import { learnTypeLabel, useLearnList, type Learn } from '@/api/learn'
+import { useLearnList, type Learn } from '@/api/learn'
 import {
   CreateLearnButton,
   DeleteLearnMenuItem,
@@ -129,7 +129,7 @@ export function LearnPage() {
               noWrap: true,
               render: (learn) => (
                 <Badge variant="light" color={learn.type === 'BOOK' ? 'grape' : 'indigo'}>
-                  {learnTypeLabel(learn.type, t)}
+                  {learn.type}
                 </Badge>
               ),
             },

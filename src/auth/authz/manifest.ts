@@ -1,10 +1,4 @@
-import type {
-  RouteGuard,
-  RouteGuardResourceEnum,
-  RouteManifest,
-  UserRouteManifest,
-  UserRouteMeta,
-} from '@notero/litejam-api-client'
+import type { RouteGuard, RouteManifest, UserRouteManifest, UserRouteMeta } from './queries'
 
 import { CAPABILITIES, OWNER_BYPASS, type CapabilityKey, type OperationId } from './operations'
 
@@ -39,8 +33,12 @@ export interface OperationAccess {
   /**
    * Set when the route declares `{ kind: 'owner' }`. The caller must also own
    * the specific resource, or hold the bypass capability for it.
+   *
+   * A plain string, because the server owns this vocabulary — a resource kind
+   * this build has never heard of is carried through rather than rejected, and
+   * `decide()` finds no bypass for it, which is the safe reading.
    */
-  ownerResource: RouteGuardResourceEnum | null
+  ownerResource: string | null
 }
 
 export interface AuthzIndex {
@@ -80,7 +78,7 @@ function readOperationId(row: UserRouteMeta): string | undefined {
   return typeof value === 'string' && value ? value : undefined
 }
 
-function ownerResourceOf(guards: RouteGuard[]): RouteGuardResourceEnum | null {
+function ownerResourceOf(guards: RouteGuard[]): string | null {
   return guards.find((guard) => guard.kind === 'owner')?.resource ?? null
 }
 
@@ -191,7 +189,13 @@ export function decide(
   if (!ownerUid) return ALLOWED
   if (index.uid && ownerUid === index.uid) return ALLOWED
 
-  const bypass = OWNER_BYPASS[access.ownerResource]
+  // Indexed through a widened view: `ownerResource` is whatever the server
+  // said, so a resource this build predates simply finds no bypass and falls
+  // through to `notOwner`. Ownership becomes absolute for it, which is the
+  // conservative answer — and the server enforces the real one regardless.
+  const bypass = (OWNER_BYPASS as Partial<Record<string, CapabilityKey | null>>)[
+    access.ownerResource
+  ]
   if (bypass && hasCapability(index, bypass)) return ALLOWED
 
   return { allowed: false, reason: 'notOwner' }

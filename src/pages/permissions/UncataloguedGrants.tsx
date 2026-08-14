@@ -63,7 +63,9 @@ export function UncataloguedGrants({
                 >
                   {grant.effect === 'ALLOW'
                     ? t('permissions.effect.allow')
-                    : t('permissions.effect.deny')}
+                    : grant.effect === 'DENY'
+                      ? t('permissions.effect.deny')
+                      : grant.effect}
                 </Badge>
                 <Text fz="sm" c="dimmed" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                   {grant.permissionKey}

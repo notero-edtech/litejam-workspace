@@ -32,7 +32,10 @@ const authzGrantShape = {
   // use. Trusting the type here would fail the parse on literally every row.
   permissionKey: z.string().nullable(),
   pattern: z.string().nullable(),
-  effect: z.enum(['ALLOW', 'DENY']),
+  // Read as a plain string, written as `GrantEffect`. A `z.enum` here would
+  // reject the whole grants response the day the server learns a third effect,
+  // taking down the Permissions screen over a value we only display.
+  effect: z.string(),
   covers: z.number(),
 } satisfies Partial<Record<keyof GeneratedAuthzGrant, z.ZodType>>
 
@@ -75,7 +78,25 @@ export type AuthzRoleSummary = z.infer<typeof authzRoleSummarySchema>
 export type AuthzRoleGrants = z.infer<typeof authzRoleGrantsSchema>
 export type AuthzUserPermissions = z.infer<typeof authzUserPermissionsSchema>
 
+/**
+ * The effects this app can *set*. Deliberately narrower than what it can read:
+ * a grant arrives as whatever string the server stored, but the two values
+ * offered in the UI are the two this client understands the meaning of. Same
+ * split as the Learn form's closed `Select` over a `z.string()` field.
+ */
 export type GrantEffect = 'ALLOW' | 'DENY'
+
+/**
+ * Whether an effect read back from the server is one this build knows.
+ *
+ * Display sites must ask rather than assume. Every one of them used to be
+ * `effect === 'ALLOW' ? allow : deny`, which would label an unrecognised third
+ * effect as a denial — stating the opposite of an ALLOW-like value with full
+ * confidence. Unknown is shown as itself instead.
+ */
+export function isKnownEffect(effect: string): effect is GrantEffect {
+  return effect === 'ALLOW' || effect === 'DENY'
+}
 
 /** The role every caller implicitly holds. Not a role anyone is assigned. */
 export const EVERYONE_ROLE = '*'

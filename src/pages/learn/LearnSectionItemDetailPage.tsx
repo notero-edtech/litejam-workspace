@@ -39,7 +39,6 @@ import { errorMessage, resolveFileUrl } from '@/api/client'
 import {
   LEARN_CHILD_QUERY,
   formatDurationMs,
-  mediaTypeLabel,
   useLearn,
   useLearnSection,
   useLearnSectionItem,
@@ -56,6 +55,7 @@ import {
   EditMediaItemMenuItem,
 } from '@/pages/learn/actions/MediaItemActions'
 import { ToggleMediaItemEnabledMenuItem } from '@/pages/learn/actions/ToggleEnabledActions'
+import { ReadinessAlert } from '@/pages/learn/ReadinessAlert'
 import { HiddenBadge } from '@/pages/learn/HiddenBadge'
 
 /** Icon + colour per known media type; unknown types fall back to a generic icon. */
@@ -184,6 +184,14 @@ export function LearnSectionItemDetailPage() {
         {item.description && <DescriptionText mt={4}>{item.description}</DescriptionText>}
       </div>
 
+      <ReadinessAlert
+        learnId={id}
+        sectionId={lsId}
+        sectionItemId={lsiId}
+        ownerUid={ownerUid}
+        modalProps={mediaModalProps}
+      />
+
       <div>
         <Group justify="space-between" align="center" mb="sm" wrap="wrap">
           <Text fw={600}>
@@ -255,7 +263,7 @@ export function LearnSectionItemDetailPage() {
                         </Text>
                         <Group gap={6} wrap="wrap">
                           <Badge size="xs" variant="light" color={meta?.color ?? 'gray'}>
-                            {mediaTypeLabel(mediaItem.mediaType, t)}
+                            {mediaItem.mediaType}
                           </Badge>
                           {/* Only shown when on: "not downloadable" is the
                               default and does not need saying on every row. */}
@@ -290,10 +298,18 @@ export function LearnSectionItemDetailPage() {
                           target="_blank"
                           rel="noreferrer"
                           fz="xs"
+                          aria-label={t('learn.openFile')}
+                          title={t('learn.openFile')}
                         >
                           <Group gap={4} component="span" wrap="nowrap">
                             <IconExternalLink size={14} />
-                            {t('learn.openFile')}
+                            {/* Raw media types are long — `INSTRUCTION_SECTION`
+                                where the old label said "Instruction". Below
+                                `sm` the link drops to its icon so the type
+                                badge keeps the room to show in full. */}
+                            <Text span fz="xs" visibleFrom="sm">
+                              {t('learn.openFile')}
+                            </Text>
                           </Group>
                         </Anchor>
                       )}

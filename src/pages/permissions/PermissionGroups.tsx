@@ -126,7 +126,7 @@ export function PermissionGroups({
               <Accordion.Control>
                 <Group gap="sm" wrap="nowrap">
                   <Text fw={600} fz="sm" style={{ minWidth: 0 }} truncate>
-                    {t(`permissions.group.${group.name}`, { defaultValue: group.name })}
+                    {group.name}
                   </Text>
                   <Badge variant="light" color="gray" size="sm" style={{ flexShrink: 0 }}>
                     {t('permissions.groupCount', { set: group.set, total: group.total })}

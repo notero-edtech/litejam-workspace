@@ -4,7 +4,6 @@ import { IconAlertTriangle, IconExternalLink } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 
 import { resolveFileUrl } from '@/api/client'
-import { mediaTypeLabel } from '@/api/learn'
 
 interface MediaFilePreviewProps {
   fileUrl?: string | null
@@ -76,7 +75,7 @@ export function MediaFilePreview({ fileUrl, name, mediaType }: MediaFilePreviewP
       )}
       {mediaType && (
         <Badge variant="light" color="gray" style={{ fontFamily: 'var(--mantine-font-family-monospace)' }}>
-          {mediaTypeLabel(mediaType, t)}
+          {mediaType}
         </Badge>
       )}
     </Group>

@@ -21,10 +21,12 @@ import { notifications } from '@mantine/notifications'
 import { IconAlertTriangle, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react'
 import { zod4Resolver } from 'mantine-form-zod-resolver'
 import { useTranslation } from 'react-i18next'
-import type { TFunction } from 'i18next'
 import { z } from 'zod'
 
 import { errorMessage } from '@/api/client'
+import { Restricted } from '@/auth/Restricted'
+import { useAuthz } from '@/auth/authz/useAuthz'
+import { useUnsavedGuard } from '@/components/UnsavedGuard'
 import {
   LEARN_ATTRIBUTE_CARDINALITIES,
   LEARN_ATTRIBUTE_TYPES,
@@ -51,14 +53,22 @@ import {
  *     and every value any learn holds for it; dropping an option takes the values
  *     that reference it. Both go through a confirm step that spells that out.
  *
- * Options can also appear without passing through here: saving a Learn with an
- * option name the backend hasn't seen creates it. This screen is for defining
- * the attributes themselves, which a Learn edit cannot do.
+ * This is now the only way options come into existence. A Learn form used to
+ * mint one by typing a name the backend hadn't seen; its fields are closed
+ * lists now, so defining the vocabulary happens here and only here.
+ *
+ * Reaching this screen at all is gated by `useCanManageLearnAttributes` — see
+ * the note there. The controls inside stay individually gated anyway, because
+ * the four writes are four separate permissions.
  */
-export function LearnAttributesModal() {
+export function LearnAttributesModal({
+  /** True when rendered inside another modal's body rather than as its own. */
+  nested = false,
+}: { nested?: boolean } = {}) {
   const { t } = useTranslation()
   const { data: attributes, isLoading, error } = useLearnAttributes()
   const upsertAttribute = useUpsertLearnAttribute()
+  const guard = useUnsavedGuard({ manageModal: !nested })
 
   const schema = z.object({
     name: z.string().trim().min(1, t('learn.attributeNameRequired')),
@@ -70,6 +80,7 @@ export function LearnAttributesModal() {
     mode: 'uncontrolled',
     initialValues: { name: '', type: 'OPTION' as const, cardinality: 'SINGLE' as const },
     validate: zod4Resolver(schema),
+    onValuesChange: guard.markDirty,
   })
 
   const handleSubmit = (values: typeof form.values) => {
@@ -83,6 +94,7 @@ export function LearnAttributesModal() {
             color: 'teal',
           })
           form.reset()
+          guard.markClean()
         },
         onError: (mutationError) =>
           notifications.show({
@@ -134,14 +146,14 @@ export function LearnAttributesModal() {
             <Select
               label={t('learn.attributeTypeLabel')}
               allowDeselect={false}
-              data={typeOptions(t)}
+              data={typeOptions()}
               key={form.key('type')}
               {...form.getInputProps('type')}
             />
             <Select
               label={t('learn.attributeCardinalityLabel')}
               allowDeselect={false}
-              data={cardinalityOptions(t)}
+              data={cardinalityOptions()}
               key={form.key('cardinality')}
               {...form.getInputProps('cardinality')}
             />
@@ -151,13 +163,24 @@ export function LearnAttributesModal() {
             {t('learn.attributeCreateHint')}
           </Text>
 
-          <Group justify="flex-end">
-            <Button type="submit" loading={upsertAttribute.isPending}>
-              {t('learn.create')}
-            </Button>
+          <Group justify="flex-end" gap="sm">
+            {/* The guard hides this modal's close button while the form above
+                has something in it, so standalone needs an exit of its own.
+                Nested, the parent owns the close button and keeps it. */}
+            {!nested && (
+              <Button variant="default" onClick={guard.requestClose}>
+                {t('common.close')}
+              </Button>
+            )}
+            <Restricted operation="upsertLearnAttribute">
+              <Button type="submit" loading={upsertAttribute.isPending}>
+                {t('learn.create')}
+              </Button>
+            </Restricted>
           </Group>
         </Stack>
       </form>
+      {guard.confirm}
     </Stack>
   )
 }
@@ -169,15 +192,15 @@ function AttributeCard({ attribute }: { attribute: LearnAttribute }) {
   const remove = useDeleteLearnAttribute()
 
   const [editing, setEditing] = useState(false)
-  const [type, setType] = useState<LearnAttributeType>(attribute.type ?? 'OPTION')
+  const [type, setType] = useState<LearnAttributeType>(asAttributeType(attribute.type))
   const [cardinality, setCardinality] = useState<LearnAttributeCardinality>(
-    attribute.cardinality ?? 'SINGLE',
+    asCardinality(attribute.cardinality),
   )
 
   const startEditing = () => {
     // Re-seed from the record: a cancelled edit must not leak into the next one.
-    setType(attribute.type ?? 'OPTION')
-    setCardinality(attribute.cardinality ?? 'SINGLE')
+    setType(asAttributeType(attribute.type))
+    setCardinality(asCardinality(attribute.cardinality))
     setEditing(true)
   }
 
@@ -239,34 +262,38 @@ function AttributeCard({ attribute }: { attribute: LearnAttribute }) {
         {!editing && (
           <>
             <Badge variant="light" color="gray" size="sm">
-              {attributeTypeLabel(attribute.type, t)}
+              {attribute.type}
             </Badge>
             <Badge variant="light" color="gray" size="sm">
-              {attributeCardinalityLabel(attribute.cardinality, t)}
+              {attribute.cardinality}
             </Badge>
           </>
         )}
         <Group gap={2} ml="auto" wrap="nowrap">
-          <ActionIcon
-            variant="subtle"
-            color="gray"
-            size="sm"
-            aria-label={t('learn.editAttribute')}
-            onClick={startEditing}
-            disabled={editing}
-          >
-            <IconPencil size={16} />
-          </ActionIcon>
-          <ActionIcon
-            variant="subtle"
-            color="red"
-            size="sm"
-            aria-label={t('learn.deleteAttribute')}
-            loading={remove.isPending}
-            onClick={confirmDelete}
-          >
-            <IconTrash size={16} />
-          </ActionIcon>
+          <Restricted operation="upsertLearnAttribute">
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              size="sm"
+              aria-label={t('learn.editAttribute')}
+              onClick={startEditing}
+              disabled={editing}
+            >
+              <IconPencil size={16} />
+            </ActionIcon>
+          </Restricted>
+          <Restricted operation="deleteLearnAttribute">
+            <ActionIcon
+              variant="subtle"
+              color="red"
+              size="sm"
+              aria-label={t('learn.deleteAttribute')}
+              loading={remove.isPending}
+              onClick={confirmDelete}
+            >
+              <IconTrash size={16} />
+            </ActionIcon>
+          </Restricted>
         </Group>
       </Group>
 
@@ -278,7 +305,7 @@ function AttributeCard({ attribute }: { attribute: LearnAttribute }) {
               aria-label={t('learn.attributeTypeLabel')}
               size="xs"
               allowDeselect={false}
-              data={typeOptions(t)}
+              data={typeOptions()}
               value={type}
               onChange={(value) => value && setType(value as LearnAttributeType)}
             />
@@ -286,7 +313,7 @@ function AttributeCard({ attribute }: { attribute: LearnAttribute }) {
               aria-label={t('learn.attributeCardinalityLabel')}
               size="xs"
               allowDeselect={false}
-              data={cardinalityOptions(t)}
+              data={cardinalityOptions()}
               value={cardinality}
               onChange={(value) => value && setCardinality(value as LearnAttributeCardinality)}
             />
@@ -298,9 +325,11 @@ function AttributeCard({ attribute }: { attribute: LearnAttribute }) {
             <Button variant="default" size="xs" onClick={() => setEditing(false)}>
               {t('common.cancel')}
             </Button>
-            <Button size="xs" loading={upsert.isPending} onClick={save}>
-              {t('learn.save')}
-            </Button>
+            <Restricted operation="upsertLearnAttribute">
+              <Button size="xs" loading={upsert.isPending} onClick={save}>
+                {t('learn.save')}
+              </Button>
+            </Restricted>
           </Group>
         </Stack>
       )}
@@ -368,13 +397,15 @@ function OptionChip({
       size="sm"
       pr={3}
       rightSection={
-        <CloseButton
-          size={14}
-          iconSize={12}
-          variant="transparent"
-          aria-label={t('learn.deleteOption')}
-          onClick={confirmDelete}
-        />
+        <Restricted operation="deleteLearnAttributeOption">
+          <CloseButton
+            size={14}
+            iconSize={12}
+            variant="transparent"
+            aria-label={t('learn.deleteOption')}
+            onClick={confirmDelete}
+          />
+        </Restricted>
       }
     >
       {option.name}
@@ -385,8 +416,10 @@ function OptionChip({
 /** The inline "add an option" row under an `OPTION` attribute. */
 function AddOptionRow({ attribute }: { attribute: LearnAttribute }) {
   const { t } = useTranslation()
+  const { can } = useAuthz()
   const addOption = useUpsertLearnAttributeOption()
   const [name, setName] = useState('')
+  const canAddOption = can('upsertLearnAttributeOption')
 
   const submit = () => {
     const trimmed = name.trim()
@@ -408,6 +441,11 @@ function AddOptionRow({ attribute }: { attribute: LearnAttribute }) {
       },
     )
   }
+
+  // The whole row goes, not just its button: a disabled button beside a live
+  // text field is a dead end you can type into, which is the worse half of both
+  // options. Nothing is lost — the options themselves still render above.
+  if (!canAddOption) return null
 
   return (
     <Group gap="xs" wrap="nowrap">
@@ -442,27 +480,41 @@ function AddOptionRow({ attribute }: { attribute: LearnAttribute }) {
   )
 }
 
-/** `Select` data for the two enums — shared by the create form and the card. */
-function typeOptions(t: TFunction) {
-  return LEARN_ATTRIBUTE_TYPES.map((type) => ({ value: type, label: attributeTypeLabel(type, t) }))
+/**
+ * `Select` data for the two enums, shown as the server names them.
+ *
+ * These used to be translated by a pair of ternaries, which meant anything the
+ * server sent other than `TEXT` or `MULTI` was labelled as its opposite rather
+ * than shown as unknown — a third value would have been displayed wrongly and
+ * silently.
+ */
+/**
+ * The stored value narrowed to what this form can send.
+ *
+ * The badge above shows whatever the server stored, verbatim. These two are
+ * only for the editing controls, which can offer nothing but the values the
+ * create endpoint accepts — so a value from outside that set falls back rather
+ * than being silently re-sent as something the Select happened to land on.
+ */
+function asAttributeType(value: string | undefined): LearnAttributeType {
+  return LEARN_ATTRIBUTE_TYPES.includes(value as LearnAttributeType)
+    ? (value as LearnAttributeType)
+    : 'OPTION'
 }
 
-function cardinalityOptions(t: TFunction) {
+function asCardinality(value: string | undefined): LearnAttributeCardinality {
+  return LEARN_ATTRIBUTE_CARDINALITIES.includes(value as LearnAttributeCardinality)
+    ? (value as LearnAttributeCardinality)
+    : 'SINGLE'
+}
+
+function typeOptions() {
+  return LEARN_ATTRIBUTE_TYPES.map((type) => ({ value: type, label: type }))
+}
+
+function cardinalityOptions() {
   return LEARN_ATTRIBUTE_CARDINALITIES.map((cardinality) => ({
     value: cardinality,
-    label: attributeCardinalityLabel(cardinality, t),
+    label: cardinality,
   }))
-}
-
-/** OPTION / TEXT → a localised label. `undefined` only if the spec drifts. */
-function attributeTypeLabel(type: LearnAttribute['type'], t: TFunction): string {
-  return type === 'TEXT' ? t('learn.attributeTypeText') : t('learn.attributeTypeOption')
-}
-
-/** SINGLE / MULTI → a localised label. */
-function attributeCardinalityLabel(
-  cardinality: LearnAttribute['cardinality'],
-  t: TFunction,
-): string {
-  return cardinality === 'MULTI' ? t('learn.attributeMulti') : t('learn.attributeSingle')
 }

@@ -11,7 +11,7 @@ import {
 } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 
-import { mediaTypeLabel, type MediaItem } from '@/api/learn'
+import type { MediaItem } from '@/api/learn'
 
 import { MediaViewer } from './MediaViewer'
 
@@ -106,7 +106,7 @@ export function LessonPlayerModal({ media }: LessonPlayerModalProps) {
                   color="gray"
                   style={{ fontFamily: 'var(--mantine-font-family-monospace)' }}
                 >
-                  {mediaTypeLabel(item.mediaType, t)}
+                  {item.mediaType}
                 </Badge>
               </Group>
               <MediaViewer media={item} />

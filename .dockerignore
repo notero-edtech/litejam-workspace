@@ -1,0 +1,22 @@
+# Installed inside the image instead — a host copy would be the wrong platform
+# and would mask the lockfile.
+node_modules
+dist
+dist-ssr
+
+# Local-only overrides. Keeping these out is what stops a developer's machine
+# from baking its own backend URL into a pushed image; `.env` (public defaults)
+# is deliberately *not* excluded.
+*.local
+
+# Scratch notes and sample payloads, not part of the build.
+.dev
+
+.git
+.gitignore
+Dockerfile
+.dockerignore
+*.log
+.vscode
+.idea
+.DS_Store

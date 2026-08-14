@@ -1,4 +1,4 @@
-import type { RouteGuard, RouteManifest } from '@notero/litejam-api-client'
+import type { RouteGuard, RouteManifest } from './queries'
 
 /**
  * The permission vocabulary the server grants against, and the glob matcher

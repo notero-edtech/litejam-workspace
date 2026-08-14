@@ -7,6 +7,7 @@ import type { Learn } from '@/api/learn'
 import { Restricted } from '@/auth/Restricted'
 import { DeleteLearnModal } from '@/pages/learn/DeleteLearnModal'
 import { LearnAttributesModal } from '@/pages/learn/LearnAttributesModal'
+import { useCanManageLearnAttributes } from '@/pages/learn/useCanManageLearnAttributes'
 import { LearnFormModal } from '@/pages/learn/LearnFormModal'
 
 /**
@@ -75,24 +76,25 @@ export function CreateLearnButton({
  * The attribute taxonomy is `restricted` server side and has nothing to do with
  * owning a Learn — a creator who authors content still cannot redefine the
  * vocabulary it is tagged with.
+ *
+ * Hidden rather than disabled for exactly that reason: it is not a door this
+ * caller could walk through by owning the right record, so showing it greyed
+ * out would only advertise a feature that is not theirs. See
+ * `useCanManageLearnAttributes`.
  */
 export function ManageLearnAttributesButton(props: ButtonProps) {
   const { t } = useTranslation()
+  const canManage = useCanManageLearnAttributes()
 
   const open = () =>
     modals.open({ title: t('learn.attributesTitle'), children: <LearnAttributesModal /> })
 
+  if (!canManage) return null
+
   return (
-    <Restricted operation="upsertLearnAttribute">
-      <Button
-        variant="default"
-        leftSection={<IconTags size={16} />}
-        onClick={open}
-        {...props}
-      >
-        {t('learn.manageAttributes')}
-      </Button>
-    </Restricted>
+    <Button variant="default" leftSection={<IconTags size={16} />} onClick={open} {...props}>
+      {t('learn.manageAttributes')}
+    </Button>
   )
 }
 

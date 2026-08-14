@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router'
 
 import { WallpaperBackdrop } from '@/appearance/WallpaperBackdrop'
 import { clearActiveSub } from '@/auth/profiles'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 
 interface NoAccessPageProps {
   /** `app` blocks the whole workspace; `page` blocks one route inside it. */
@@ -53,11 +53,15 @@ export function NoAccessPage({ variant, roles = [] }: NoAccessPageProps) {
         </Group>
 
         {/* Built with interpolation rather than concatenation: word order
-            around the name and role list differs per language. */}
+            around the name and role list differs per language. `Trans`, not
+            `t`, because the strings wrap the name in <0> to bold it — under
+            plain `t` those tags reach the screen as literal text. */}
         <Text fz="sm">
-          {roles.length > 0
-            ? t('access.hasRoles', { name: who, roles: roles.join(', ') })
-            : t('access.hasNoRoles', { name: who })}
+          <Trans
+            i18nKey={roles.length > 0 ? 'access.hasRoles' : 'access.hasNoRoles'}
+            values={{ name: who, roles: roles.join(', ') }}
+            components={[<Text key="name" span fw={600} />]}
+          />
         </Text>
 
         <Text fz="sm" c="dimmed">

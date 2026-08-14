@@ -19,7 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 
 import { errorMessage, resolveFileUrl } from '@/api/client'
-import { LEARN_CHILD_QUERY, learnTypeLabel, useLearn, useLearnSections } from '@/api/learn'
+import { LEARN_CHILD_QUERY, useLearn, useLearnSections } from '@/api/learn'
 import { AppBreadcrumbs } from '@/components/AppBreadcrumbs'
 import { DescriptionText } from '@/components/DescriptionText'
 import { DeleteLearnMenuItem, EditLearnButton } from '@/pages/learn/actions/LearnActions'
@@ -117,7 +117,7 @@ export function LearnDetailPage() {
               {learn.name}
             </Text>
             <Badge variant="light" color={learn.type === 'BOOK' ? 'grape' : 'indigo'}>
-              {learnTypeLabel(learn.type, t)}
+              {learn.type}
             </Badge>
             {learn.isPremium && (
               <Badge variant="light" color="yellow">

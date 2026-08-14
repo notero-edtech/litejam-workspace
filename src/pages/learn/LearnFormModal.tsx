@@ -1,16 +1,16 @@
 import { useState } from 'react'
 import {
-  Autocomplete,
   Avatar,
   Button,
   FileButton,
   Group,
   Image,
   Loader,
+  Modal,
+  MultiSelect,
   Select,
   Stack,
   Switch,
-  TagsInput,
   Text,
   Textarea,
   TextInput,
@@ -40,7 +40,9 @@ import {
 import { displayNameOf, useUsers } from '@/api/users'
 import { initials } from '@/auth/profiles'
 import { useAuthz } from '@/auth/authz/useAuthz'
+import { useUnsavedGuard } from '@/components/UnsavedGuard'
 import { LearnAttributesModal } from '@/pages/learn/LearnAttributesModal'
+import { useCanManageLearnAttributes } from '@/pages/learn/useCanManageLearnAttributes'
 
 interface LearnFormModalProps {
   /** Omitted when creating. */
@@ -48,41 +50,37 @@ interface LearnFormModalProps {
   onCreated?: (learn: Learn) => void
 }
 
-/** Merge the lookup options with any values the record already carries, so a
- * value still renders even if the lookup lags — or if the option behind it was
- * retired after this learn was tagged with it. */
-function withExisting(options: string[] | undefined, ...existing: (string | null | undefined)[]) {
-  return Array.from(new Set([...(options ?? []), ...existing.filter((v): v is string => !!v)]))
-}
-
 /**
- * The attribute fields to render: every definition the backend knows, plus any
- * attribute this learn already carries that is missing from that list. The
- * second half is defensive — a definition could be retired while a learn still
- * holds values for it, and silently dropping those from the form would delete
- * them on the next save.
- */
-function attributeFieldsFor(
-  definitions: LearnAttribute[] | undefined,
-  learn: Learn | undefined,
-): LearnAttribute[] {
-  const defined = definitions ?? []
-  const known = new Set(defined.map((attribute) => attribute.name))
-  const orphans = (learn?.attributes ?? [])
-    .filter((group) => !known.has(group.name) && (group.values?.length ?? 0) > 0)
-    // `id: -1` never reaches the API: these fields submit by name like the rest.
-    .map((group) => ({ id: -1, name: group.name, type: group.type, cardinality: group.cardinality }))
-
-  return [...defined, ...orphans]
-}
-
-/**
- * One attribute, rendered as whatever its definition asks for.
+ * The attribute fields to render: the `OPTION` definitions the backend knows,
+ * and only those.
  *
- * `cardinality` picks between a single value and a list; `type` decides whether
- * the control offers the attribute's options. OPTION fields stay open rather
- * than becoming a closed `Select` on purpose — the backend creates any option
- * name it hasn't seen, so typing a new one is a supported way to add it.
+ * The save body takes `LearnAttributeOption` ids, so anything without one cannot
+ * be written back — `TEXT` attributes have no options at all, and an attribute
+ * the backend has retired has no definition left to look ids up in. Both used to
+ * be rendered here (the second on purpose, so retired values were not silently
+ * dropped); showing an input that cannot save is the worse lie of the two, so
+ * neither is offered now. Existing values of both kinds still show, read-only,
+ * on the Learn's detail page.
+ */
+function attributeFieldsFor(definitions: LearnAttribute[] | undefined): LearnAttribute[] {
+  return (definitions ?? []).filter((attribute) => attribute.type === 'OPTION')
+}
+
+/**
+ * One attribute, rendered as its `cardinality` asks for: one value or a list.
+ *
+ * Every field here is closed — pick from the attribute's own options, and that
+ * is all. They used to be open on the grounds that the backend created any
+ * option name it had not seen, which also meant one typo silently minted a
+ * permanent option nobody asked for. Defining options is the attribute
+ * manager's job, and its button is on this very form. They stay `searchable`,
+ * so a long list can still be narrowed by typing; Mantine only ever emits a
+ * value that came from the list.
+ *
+ * Only `OPTION` attributes get here (see `attributeFieldsFor`), and a value that
+ * no longer matches an option is dropped from the control rather than shown:
+ * the save body takes option ids, so an unmatched name could not be written back
+ * anyway, and rendering it as selected would promise a save that never happens.
  */
 function AttributeField({
   attribute,
@@ -93,38 +91,35 @@ function AttributeField({
   values: string[]
   onChange: (values: string[]) => void
 }) {
-  const suggestions =
-    attribute.type === 'OPTION'
-      ? withExisting(
-          attribute.options?.map((option) => option.name),
-          ...values,
-        )
-      : undefined
+  const { t } = useTranslation()
+  const options = (attribute.options ?? []).map((option) => option.name)
+  const selected = values.filter((value) => options.includes(value))
 
   if (attribute.cardinality === 'MULTI') {
     return (
-      <TagsInput label={attribute.name} data={suggestions} clearable value={values} onChange={onChange} />
+      <MultiSelect
+        label={attribute.name}
+        data={options}
+        searchable
+        clearable
+        nothingFoundMessage={t('learn.noOptionsYet')}
+        value={selected}
+        onChange={onChange}
+      />
     )
   }
 
-  const [value = ''] = values
-  // Not trimmed here — a mid-edit space would otherwise empty the field and
-  // bounce the cursor; the trim happens once, on submit.
-  const toValues = (next: string) => (next ? [next] : [])
+  const [value = ''] = selected
 
-  return attribute.type === 'OPTION' ? (
-    <Autocomplete
+  return (
+    <Select
       label={attribute.name}
-      data={suggestions}
+      data={options}
+      searchable
       clearable
-      value={value}
-      onChange={(next) => onChange(toValues(next))}
-    />
-  ) : (
-    <TextInput
-      label={attribute.name}
-      value={value}
-      onChange={(event) => onChange(toValues(event.currentTarget.value))}
+      nothingFoundMessage={t('learn.noOptionsYet')}
+      value={value || null}
+      onChange={(next) => onChange(next ? [next] : [])}
     />
   )
 }
@@ -154,9 +149,10 @@ export function LearnFormModal({ learn, onCreated }: LearnFormModalProps) {
   const update = useUpdateLearn()
   const changeOwner = useChangeLearnOwner()
   const uploadCover = useUploadFile()
+  const guard = useUnsavedGuard()
 
   const { data: attributeDefinitions } = useLearnAttributes()
-  const attributeFields = attributeFieldsFor(attributeDefinitions, learn)
+  const attributeFields = attributeFieldsFor(attributeDefinitions)
 
   // Attribute values live in `useState`, not the form: attribute names are free
   // text from the backend, and one containing a dot or a space would be read as
@@ -167,13 +163,24 @@ export function LearnFormModal({ learn, onCreated }: LearnFormModalProps) {
       (learn?.attributes ?? []).map((group) => [group.name, group.values ?? []] as const),
     ),
   )
-  const setAttributeValue = (name: string, values: string[]) =>
+  // Attributes, owner and cover live outside the form, so the form's own
+  // `onValuesChange` never sees them — each has to report a change itself or
+  // picking a cover and clicking away would still lose the work silently.
+  const setAttributeValue = (name: string, values: string[]) => {
+    guard.markDirty()
     setAttributeValues((current) => ({ ...current, [name]: values }))
+  }
 
-  // Stacks on top of this modal rather than replacing it: the half-filled form
-  // underneath keeps its state and is still there when the manager closes.
-  const openAttributeManager = () =>
-    modals.open({ title: t('learn.attributesTitle'), children: <LearnAttributesModal /> })
+  /**
+   * Nested rather than opened through `modals.open`, and the distinction is not
+   * cosmetic: `ModalsProvider` renders only the top of its stack, so opening
+   * the manager that way *unmounts this form* and returns to a blank one — it
+   * silently ate a half-filled Learn. Rendered here it is a sibling of the
+   * form, which stays mounted behind it.
+   */
+  const [attributeManagerOpen, setAttributeManagerOpen] = useState(false)
+  const openAttributeManager = () => setAttributeManagerOpen(true)
+  const canManageAttributes = useCanManageLearnAttributes()
 
   const { can } = useAuthz()
   // Two permissions, not one: reassigning and listing candidates are separate
@@ -229,7 +236,10 @@ export function LearnFormModal({ learn, onCreated }: LearnFormModalProps) {
   const onPickCover = (file: File | null) => {
     if (!file) return
     uploadCover.mutate(file, {
-      onSuccess: ({ id }) => setCover({ id, preview: URL.createObjectURL(file) }),
+      onSuccess: ({ id }) => {
+        guard.markDirty()
+        setCover({ id, preview: URL.createObjectURL(file) })
+      },
       onError: (error) =>
         notifications.show({
           title: t('learn.coverUploadFailed'),
@@ -255,6 +265,7 @@ export function LearnFormModal({ learn, onCreated }: LearnFormModalProps) {
       isPremium: learn?.isPremium ?? false,
     },
     validate: zod4Resolver(schema),
+    onValuesChange: guard.markDirty,
   })
 
   const [busy, setBusy] = useState(false)
@@ -324,24 +335,24 @@ export function LearnFormModal({ learn, onCreated }: LearnFormModalProps) {
   }
 
   const handleSubmit = async (values: typeof form.values) => {
-    // Every field the form showed, empties included: an entry replaces that
-    // attribute's values, so `values: []` is the only way to clear one. On
-    // create there is nothing to clear, so the empties are dropped instead.
-    const attributes = attributeFields
-      .map((attribute) => ({
-        name: attribute.name,
-        values: (attributeValues[attribute.name] ?? [])
-          .map((value) => value.trim())
-          .filter(Boolean),
-      }))
-      .filter((entry) => Boolean(learn) || entry.values.length > 0)
+    // The body takes option ids, so each picked name is resolved against its own
+    // attribute's options — never against a lookup pooled across attributes,
+    // where two attributes offering the same option name would collide.
+    const attributeIds = attributeFields.flatMap((attribute) =>
+      (attributeValues[attribute.name] ?? [])
+        .map((name) => attribute.options?.find((option) => option.name === name)?.id)
+        .filter((id) => id !== undefined),
+    )
 
     const draft: LearnDraft = {
       name: values.name.trim(),
       description: values.description.trim() || undefined,
       type: values.type,
       isPremium: values.isPremium,
-      attributes: attributes.length > 0 ? attributes : undefined,
+      // One array replaces every attribute value at once, so an edit always
+      // sends it — `[]` is the only way to clear the last one. On create there
+      // is nothing to clear, so an empty selection is left out of the body.
+      attributes: learn ? attributeIds : attributeIds.length > 0 ? attributeIds : undefined,
       // Only sent when a new cover was uploaded this session.
       fileUploadCoverId: cover.id,
     }
@@ -388,10 +399,8 @@ export function LearnFormModal({ learn, onCreated }: LearnFormModalProps) {
         <Select
           label={t('learn.typeLabel')}
           allowDeselect={false}
-          data={[
-            { value: 'COURSE', label: t('learn.typeCourse') },
-            { value: 'BOOK', label: t('learn.typeBook') },
-          ]}
+          // Offered as the server names them, like every other type in the app.
+          data={LEARN_TYPES.map((type) => ({ value: type, label: type }))}
           key={form.key('type')}
           {...form.getInputProps('type')}
         />
@@ -410,11 +419,15 @@ export function LearnFormModal({ learn, onCreated }: LearnFormModalProps) {
               {t('learn.noAttributes')}
             </Text>
           )}
-          {/* The form can mint options, but never a whole attribute — that is a
-              separate endpoint, so the manager is one click away from here. */}
-          <Button variant="subtle" size="compact-xs" ml="auto" onClick={openAttributeManager}>
-            {t('learn.manageAttributes')}
-          </Button>
+          {/* Defining the vocabulary is a separate, `restricted` endpoint, so
+              the manager is one click away — for the callers who have it. This
+              button was previously ungated, which let a creator who cannot
+              change a single attribute open the manager anyway. */}
+          {canManageAttributes && (
+            <Button variant="subtle" size="compact-xs" ml="auto" onClick={openAttributeManager}>
+              {t('learn.manageAttributes')}
+            </Button>
+          )}
         </Group>
 
         <Switch
@@ -444,6 +457,7 @@ export function LearnFormModal({ learn, onCreated }: LearnFormModalProps) {
             data={ownerOptions}
             value={owner?.value ?? null}
             onChange={(value, option) => {
+              guard.markDirty()
               setOwnerError(null)
               setOwner(value ? { value, label: option.label } : null)
             }}
@@ -529,7 +543,7 @@ export function LearnFormModal({ learn, onCreated }: LearnFormModalProps) {
         </div>
 
         <Group justify="flex-end" gap="sm">
-          <Button variant="default" onClick={() => modals.closeAll()}>
+          <Button variant="default" onClick={guard.requestClose}>
             {t('common.cancel')}
           </Button>
           <Button type="submit" loading={pending}>
@@ -537,6 +551,20 @@ export function LearnFormModal({ learn, onCreated }: LearnFormModalProps) {
           </Button>
         </Group>
       </Stack>
+
+      {/* Gated as well as its button: the manager must not be reachable from
+          here by any route, not merely unadvertised. */}
+      <Modal
+        opened={attributeManagerOpen && canManageAttributes}
+        onClose={() => setAttributeManagerOpen(false)}
+        title={t('learn.attributesTitle')}
+        size="lg"
+        zIndex={350}
+      >
+        <LearnAttributesModal nested />
+      </Modal>
+
+      {guard.confirm}
     </form>
   )
 }

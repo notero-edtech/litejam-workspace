@@ -1,4 +1,4 @@
-import type { AuthzGrant, GrantEffect } from '@/api/authz-admin'
+import { isKnownEffect, type AuthzGrant } from '@/api/authz-admin'
 import { verifiedCoverage, type PermissionEntry } from '@/auth/authz/glob'
 import type { EffectValue } from './EffectControl'
 
@@ -13,15 +13,21 @@ import type { EffectValue } from './EffectControl'
  * changed truthfully.
  */
 
+/**
+ * `effect` is the raw string the server stored, not a narrowed `GrantEffect`.
+ * Notes are shown to the reader, and an effect this build does not recognise
+ * should reach them as itself rather than be rounded to whichever of the two
+ * known values a ternary happened to fall through to.
+ */
 export type ProvenanceNote =
-  | { kind: 'everyoneKey'; effect: GrantEffect }
-  | { kind: 'ownPattern'; effect: GrantEffect; pattern: string }
-  | { kind: 'everyonePattern'; effect: GrantEffect; pattern: string }
+  | { kind: 'everyoneKey'; effect: string }
+  | { kind: 'ownPattern'; effect: string; pattern: string }
+  | { kind: 'everyonePattern'; effect: string; pattern: string }
 
 export interface CoverageIndex {
   notes: ReadonlyMap<string, ProvenanceNote[]>
   /** Explicit `permissionKey` grants of the scope being edited. */
-  own: ReadonlyMap<string, GrantEffect>
+  own: ReadonlyMap<string, string>
 }
 
 function addNote(target: Map<string, ProvenanceNote[]>, key: string, note: ProvenanceNote) {
@@ -47,7 +53,7 @@ export function buildCoverageIndex(input: {
 }): CoverageIndex {
   const { ownGrants, everyoneGrants, catalogue } = input
 
-  const own = new Map<string, GrantEffect>()
+  const own = new Map<string, string>()
   const notes = new Map<string, ProvenanceNote[]>()
 
   for (const grant of ownGrants) {
@@ -75,8 +81,17 @@ export function buildCoverageIndex(input: {
   return { notes, own }
 }
 
+/**
+ * The row toggle's value, which can only be ALLOW, DENY or unset.
+ *
+ * An effect outside that pair reads as unset rather than being forced into one
+ * of the two — the control has no way to show it, and claiming the wrong one is
+ * worse than claiming nothing. `isOverriddenByDeny` still sees the raw value,
+ * so an unknown effect never silently satisfies the DENY-beats-ALLOW warning.
+ */
 export function effectFor(index: CoverageIndex, key: string): EffectValue {
-  return index.own.get(key) ?? null
+  const effect = index.own.get(key)
+  return effect && isKnownEffect(effect) ? effect : null
 }
 
 export function notesFor(index: CoverageIndex, key: string): readonly ProvenanceNote[] {

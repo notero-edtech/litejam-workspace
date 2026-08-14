@@ -2,6 +2,7 @@ import { Configuration, DefaultApi } from '@notero/litejam-api-client'
 import axios, { AxiosError } from 'axios'
 
 import { getAccessToken } from '@/auth/userManager'
+import i18n from '@/i18n'
 
 /**
  * Where the backend lives from the browser's point of view, from
@@ -102,6 +103,11 @@ api.interceptors.request.use(async (config) => {
   if (token) {
     config.headers.set('Authorization', `Bearer ${token}`)
   }
+  // The backend localises what it sends back — both the `message` on an error
+  // and the readiness violations — off this header. Without it every response
+  // arrives in the server's default language while the UI is in the user's,
+  // which is what `errorMessage` below has quietly been showing all along.
+  config.headers.set('Accept-Language', i18n.language)
   return config
 })
 

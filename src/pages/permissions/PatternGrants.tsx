@@ -71,12 +71,18 @@ export function PatternGrants({
                   <Badge
                     size="xs"
                     variant="light"
-                    color={grant.effect === 'ALLOW' ? 'teal' : 'red'}
+                    color={
+                      grant.effect === 'ALLOW' ? 'teal' : grant.effect === 'DENY' ? 'red' : 'gray'
+                    }
                     style={{ flexShrink: 0 }}
                   >
+                    {/* Neutral grey and the raw word for an effect this build does
+                        not know, rather than asserting it is a denial. */}
                     {grant.effect === 'ALLOW'
                       ? t('permissions.effect.allow')
-                      : t('permissions.effect.deny')}
+                      : grant.effect === 'DENY'
+                        ? t('permissions.effect.deny')
+                        : grant.effect}
                   </Badge>
                   <Text fz="sm" ff="monospace" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                     {grant.pattern}

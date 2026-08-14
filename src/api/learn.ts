@@ -5,13 +5,17 @@ import type {
   LearnAttributeOption as GeneratedLearnAttributeOption,
   LearnSection as GeneratedLearnSection,
   LearnSectionItem as GeneratedLearnSectionItem,
+  ListMediaTypes200ResponseInner as GeneratedMediaTypeInfo,
   MediaItem as GeneratedMediaItem,
+  ReadinessFix as GeneratedReadinessFix,
+  ReadinessFixArgs as GeneratedReadinessFixArgs,
+  ReadinessReport as GeneratedReadinessReport,
+  ReadinessViolation as GeneratedReadinessViolation,
   UpdateMediaItemRequest,
-  UpsertLearnBodyAttributesInner,
   UpsertMediaItemBody,
 } from '@notero/litejam-api-client'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import type { TFunction } from 'i18next'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 
 import { hendrix } from './client'
@@ -72,8 +76,8 @@ export type LearnAttributeOption = z.infer<typeof learnAttributeOptionSchema>
 const learnAttributeShape = {
   id: z.number(),
   name: z.string(),
-  type: z.enum(LEARN_ATTRIBUTE_TYPES).optional(),
-  cardinality: z.enum(LEARN_ATTRIBUTE_CARDINALITIES).optional(),
+  type: z.string().optional(),
+  cardinality: z.string().optional(),
   options: z.array(learnAttributeOptionSchema).optional(),
 } satisfies Partial<Record<keyof GeneratedLearnAttribute, z.ZodType>>
 
@@ -86,8 +90,8 @@ export const learnAttributeSchema = z.object(learnAttributeShape).loose()
  */
 const learnAttributeGroupShape = {
   name: z.string(),
-  type: z.enum(LEARN_ATTRIBUTE_TYPES).optional(),
-  cardinality: z.enum(LEARN_ATTRIBUTE_CARDINALITIES).optional(),
+  type: z.string().optional(),
+  cardinality: z.string().optional(),
   values: z.array(z.string()).optional(),
 } satisfies Partial<Record<keyof GeneratedLearnAttributeGroup, z.ZodType>>
 
@@ -107,7 +111,7 @@ const learnShape = {
   id: z.number(),
   name: z.string(),
   description: z.string().nullable().optional(),
-  type: z.enum(LEARN_TYPES).optional(),
+  type: z.string().optional(),
   isPremium: z.boolean().optional(),
   // False = hidden from learners. Set only through the dedicated is-enable
   // endpoint — the API is explicit that the update body never carries it.
@@ -191,6 +195,17 @@ const learnSectionItemShape = {
   // False = hidden from learners. Set only through the dedicated is-enable
   // endpoint — the API is explicit that the update body never carries it.
   isEnable: z.boolean().optional(),
+  /**
+   * Whether the item is assembled and usable, recomputed server side when the
+   * item is written. Not the learner's progress — it was called `isCompleted`
+   * until the spec renamed it to stop that being read the wrong way.
+   *
+   * Parsed but deliberately not rendered: on the live server every item reports
+   * `false` here while the verify endpoint says three of four are fine, because
+   * the flag is only refreshed on the next write. `ReadinessAlert` asks for the
+   * live verdict instead of trusting this.
+   */
+  isReady: z.boolean().optional(),
 } satisfies Partial<Record<keyof GeneratedLearnSectionItem, z.ZodType>>
 
 export const learnSectionItemSchema = z.object(learnSectionItemShape).loose()
@@ -259,9 +274,115 @@ export const mediaItemListSchema = z
   })
   .loose()
 
-/** A media type paired with the MIME allow-list of files it accepts. `key` is a
- * plain string so a new backend type never breaks the whole list. */
-const mediaTypeInfoSchema = z.object({ key: z.string(), mimetype: z.array(z.string()) }).loose()
+/**
+ * The readiness checker's verdict for one section item.
+ *
+ * `code` and `fn` are parsed as plain strings rather than enums for the same
+ * reason `mediaType` is: a rule the server adds tomorrow must not fail the
+ * whole parse. Anything unrecognised falls through to "show the message, offer
+ * no button", which `readinessFixPlan` below is what enforces.
+ */
+const readinessFixArgsShape = {
+  mediaType: z.string().optional(),
+  keep: z.number().optional(),
+  mediaItemIds: z.array(z.number()).optional(),
+  actions: z.array(z.string()).optional(),
+  mediaTypes: z.array(z.string()).optional(),
+} satisfies Partial<Record<keyof GeneratedReadinessFixArgs, z.ZodType>>
+
+const readinessFixShape = {
+  fn: z.string(),
+  args: z.object(readinessFixArgsShape).loose(),
+} satisfies Partial<Record<keyof GeneratedReadinessFix, z.ZodType>>
+
+const readinessViolationShape = {
+  code: z.string(),
+  // Already localised by the server, off the Accept-Language header the client
+  // sends — so it is rendered as-is and has no key in our locale files.
+  message: z.string(),
+  mediaType: z.string(),
+  mediaItemIds: z.array(z.number()),
+  fix: z.object(readinessFixShape).loose(),
+} satisfies Partial<Record<keyof GeneratedReadinessViolation, z.ZodType>>
+
+const readinessReportShape = {
+  isReady: z.boolean(),
+  violations: z.array(z.object(readinessViolationShape).loose()),
+} satisfies Partial<Record<keyof GeneratedReadinessReport, z.ZodType>>
+
+export const readinessReportSchema = z.object(readinessReportShape).loose()
+
+export type ReadinessReport = z.infer<typeof readinessReportSchema>
+export type ReadinessViolation = ReadinessReport['violations'][number]
+
+/** What the UI can actually act on, once the flat args have been checked. */
+export type ReadinessFixPlan =
+  | {
+      fn: 'reduceMediaType'
+      mediaType: string
+      keep: number
+      mediaItemIds: number[]
+      actions: ReadinessAction[]
+    }
+  | { fn: 'addMediaTypes'; mediaTypes: string[] }
+
+export type ReadinessAction = 'DELETE' | 'DISABLE'
+
+const READINESS_ACTIONS: readonly string[] = ['DELETE', 'DISABLE']
+
+/**
+ * Narrows a fix descriptor into something safe to render, or `null`.
+ *
+ * The generator flattened the union behind `args`, so every field arrives
+ * optional regardless of which `fn` was sent. Rather than trust the pairing,
+ * this checks that the fields that particular `fn` needs are actually present.
+ * `null` means the caller shows the violation's message and no fix button —
+ * the same "stop talking rather than guess" rule the glob matcher follows.
+ */
+export function readinessFixPlan(violation: ReadinessViolation): ReadinessFixPlan | null {
+  const { fn, args } = violation.fix
+
+  if (fn === 'reduceMediaType') {
+    const actions = (args.actions ?? []).filter((action): action is ReadinessAction =>
+      READINESS_ACTIONS.includes(action),
+    )
+    if (!args.mediaType || args.keep === undefined || !args.mediaItemIds?.length) return null
+    if (actions.length === 0) return null
+    return {
+      fn: 'reduceMediaType',
+      mediaType: args.mediaType,
+      keep: args.keep,
+      mediaItemIds: args.mediaItemIds,
+      actions,
+    }
+  }
+
+  if (fn === 'addMediaTypes') {
+    if (!args.mediaTypes?.length) return null
+    return { fn: 'addMediaTypes', mediaTypes: args.mediaTypes }
+  }
+
+  return null
+}
+
+/**
+ * A media type paired with the picker section it belongs to and the MIME
+ * allow-list of files it accepts.
+ *
+ * `key` and `group` are both plain strings, not `z.enum`: a type — or a section
+ * — the backend added after this build must not break the whole list (same
+ * reasoning as the note on `MEDIA_TYPES` above). `group` and `groupName` are
+ * optional because a backend older than the release that introduced them sends
+ * neither, and a picker with no sections is a fine fallback.
+ */
+const mediaTypeInfoShape = {
+  key: z.string(),
+  group: z.string().optional(),
+  groupName: z.string().optional(),
+  mimetype: z.array(z.string()),
+} satisfies Partial<Record<keyof GeneratedMediaTypeInfo, z.ZodType>>
+
+const mediaTypeInfoSchema = z.object(mediaTypeInfoShape).loose()
 export type MediaTypeInfo = z.infer<typeof mediaTypeInfoSchema>
 
 /**
@@ -270,6 +391,60 @@ export type MediaTypeInfo = z.infer<typeof mediaTypeInfoSchema>
  */
 export function isUploadableType(info: MediaTypeInfo): boolean {
   return info.mimetype.length > 0
+}
+
+/**
+ * The order the picker's sections are shown in: what a lesson is built from
+ * first, then the things that annotate or extend it, then the long tail.
+ *
+ * Keyed on `group` — the stable key — never on `groupName`, which is whatever
+ * the server rendered for this request's `Accept-Language`. A group the backend
+ * adds later is unknown here and falls to the end rather than disappearing.
+ */
+const MEDIA_TYPE_GROUP_ORDER = ['main', 'plugins', 'addons', 'secondary', 'other']
+
+/** One picker section: the label to print, and the types under it. */
+export interface MediaTypeGroup {
+  /** `groupName` when the server sent one, else the raw key; empty = unsectioned. */
+  label: string
+  items: MediaTypeInfo[]
+}
+
+/**
+ * Split media types into the picker's sections.
+ *
+ * Order within a section is the server's own — it owns the ordering, and
+ * re-sorting here would fight it. A backend that sends no `group` at all yields
+ * a single unlabelled section, which renders as the flat list this picker used
+ * to be.
+ */
+export function groupMediaTypes(types: MediaTypeInfo[]): MediaTypeGroup[] {
+  if (!types.some((info) => info.group)) {
+    return types.length > 0 ? [{ label: '', items: types }] : []
+  }
+
+  const sections = new Map<string, MediaTypeGroup>()
+  for (const info of types) {
+    // A type the backend forgot to assign lands in `other`, which is where the
+    // server puts them too — better than a section named "undefined".
+    const key = info.group ?? 'other'
+    const section = sections.get(key)
+    if (section) {
+      section.items.push(info)
+    } else {
+      sections.set(key, { label: info.groupName ?? key, items: [info] })
+    }
+  }
+
+  // Unknown groups keep the order the server listed them in, after the known ones.
+  const rank = (key: string) => {
+    const index = MEDIA_TYPE_GROUP_ORDER.indexOf(key)
+    return index === -1 ? MEDIA_TYPE_GROUP_ORDER.length : index
+  }
+
+  return [...sections.entries()]
+    .sort(([a], [b]) => rank(a) - rank(b))
+    .map(([, section]) => section)
 }
 
 /**
@@ -350,30 +525,15 @@ export interface MediaItemDraft {
   canDownload?: boolean
 }
 
-const MEDIA_TYPE_LABEL_KEYS: Record<MediaType, string> = {
-  VIDEO: 'learn.mediaTypeVideo',
-  QUIZ: 'learn.mediaTypeQuiz',
-  EXERCISE: 'learn.mediaTypeExercise',
-  TAB: 'learn.mediaTypeTab',
-  BACKING_TRACK: 'learn.mediaTypeBackingTrack',
-  SONG_AI: 'learn.mediaTypeSongAi',
-  PROGRESSION: 'learn.mediaTypeProgression',
-}
-
-/**
- * A media type → a display label. Known types are localised; an unknown type
- * (one the backend added that this UI hasn't caught up to) is humanised from its
- * key, e.g. `SYNC_VIDEO_AND_SONG` → `Sync Video And Song`.
+/*
+ * Media types, Learn types and attribute types are shown exactly as the server
+ * names them. There used to be a translation table here; it mapped 7 of the 12
+ * types the server actually serves, so most of them already fell through to a
+ * humaniser and the screen showed a mix of translated and raw names. A back
+ * office is better off saying the same word as the API — an operator reading
+ * `SYNC_VIDEO_AND_LED` can search the spec for it, "Sync Video And Led" they
+ * cannot.
  */
-export function mediaTypeLabel(type: string | undefined, t: TFunction): string {
-  if (!type) return ''
-  const key = MEDIA_TYPE_LABEL_KEYS[type as MediaType]
-  if (key) return t(key)
-  return type
-    .split('_')
-    .map((word) => word.charAt(0) + word.slice(1).toLowerCase())
-    .join(' ')
-}
 
 /**
  * A backing track is one MP3 plus one chord JSON, but `/match` links exactly one
@@ -410,18 +570,17 @@ export interface LearnDraft {
   type?: LearnType
   isPremium?: boolean
   /**
-   * Attribute values by attribute *name*. Each entry replaces that attribute's
-   * values wholesale, so an entry with `values: []` is how a value is cleared —
-   * omitting the attribute leaves it untouched.
+   * The `LearnAttributeOption` ids picked for this Learn — each id resolves its
+   * own attribute, so nothing is named here.
+   *
+   * The array replaces **every** attribute value at once: leave an attribute's
+   * ids out and it is cleared, and `[]` clears the lot. Only omitting the field
+   * entirely (PATCH) leaves the existing values alone. TEXT attributes have no
+   * option ids and so cannot be written through this body at all.
    */
-  attributes?: UpsertLearnBodyAttributesInner[]
+  attributes?: number[]
   /** Links an already-uploaded image as the cover. */
   fileUploadCoverId?: number
-}
-
-/** COURSE / BOOK → a localised label. */
-export function learnTypeLabel(type: LearnType | undefined, t: TFunction): string {
-  return type === 'BOOK' ? t('learn.typeBook') : t('learn.typeCourse')
 }
 
 /** Milliseconds → `m:ss`. Used for a single media item and for a section item's total. */
@@ -460,8 +619,25 @@ export const learnSectionItemKey = (id: number, lsId: number, lsiId: number) =>
   ['learn', id, 'section', lsId, 'item', lsiId] as const
 export const mediaItemsKey = (id: number, lsId: number, lsiId: number, params: LearnQuery) =>
   ['learn', id, 'section', lsId, 'item', lsiId, 'media', params] as const
-export const mediaTypesKey = ['learn', 'media-types'] as const
+/**
+ * Keyed by language: the catalogue carries `groupName`, which the server renders
+ * for the request's `Accept-Language`. Without the language in the key, the
+ * `staleTime: Infinity` below would pin the first language's section headings
+ * for the rest of the session.
+ */
+export const mediaTypesKey = (language: string) => ['learn', 'media-types', language] as const
 export const learnAttributesKey = ['learn', 'attributes'] as const
+
+/**
+ * This is a back office: an operator has to see what they hid, or hiding
+ * something would be a one-way trip out of the UI. The server honours it only
+ * for the Learn's owner or staff, and ignores it for everyone else.
+ *
+ * It belongs on the single-item reads as much as on the lists. A list that
+ * shows a hidden row while its detail page answers "not found" is the same
+ * dead end, one click further in.
+ */
+const REVEAL_HIDDEN = { includeDisabled: true } as const
 
 export function useLearnList(params: LearnQuery) {
   return useQuery({
@@ -470,10 +646,7 @@ export function useLearnList(params: LearnQuery) {
       const { data } = await hendrix.listLearn({
         page: params.page,
         limit: params.limit,
-      // This is a back office: an operator has to see what they hid, or hiding
-      // something would be a one-way trip out of the UI. The server honours it
-      // only for the Learn's owner or staff and ignores it for everyone else.
-      includeDisabled: true,
+        ...REVEAL_HIDDEN,
       })
       return learnListSchema.parse(data)
     },
@@ -485,7 +658,7 @@ export function useLearn(id: number) {
     queryKey: learnKey(id),
     enabled: Number.isFinite(id),
     queryFn: async (): Promise<Learn> => {
-      const { data } = await hendrix.getLearn({ id })
+      const { data } = await hendrix.getLearn({ id, ...REVEAL_HIDDEN })
       return learnSchema.parse(data)
     },
   })
@@ -500,10 +673,7 @@ export function useLearnSections(id: number, params: LearnQuery) {
         id,
         page: params.page,
         limit: params.limit,
-      // This is a back office: an operator has to see what they hid, or hiding
-      // something would be a one-way trip out of the UI. The server honours it
-      // only for the Learn's owner or staff and ignores it for everyone else.
-      includeDisabled: true,
+        ...REVEAL_HIDDEN,
       })
       return learnSectionListSchema.parse(data)
     },
@@ -792,7 +962,7 @@ export function useLearnSection(id: number, lsId: number) {
     queryKey: learnSectionKey(id, lsId),
     enabled: Number.isFinite(id) && Number.isFinite(lsId),
     queryFn: async (): Promise<LearnSection> => {
-      const { data } = await hendrix.getLearnSection({ id, lsId })
+      const { data } = await hendrix.getLearnSection({ id, lsId, ...REVEAL_HIDDEN })
       return learnSectionSchema.parse(data)
     },
   })
@@ -847,10 +1017,7 @@ export function useLearnSectionItems(id: number, lsId: number, params: LearnQuer
         lsId,
         page: params.page,
         limit: params.limit,
-      // This is a back office: an operator has to see what they hid, or hiding
-      // something would be a one-way trip out of the UI. The server honours it
-      // only for the Learn's owner or staff and ignores it for everyone else.
-      includeDisabled: true,
+        ...REVEAL_HIDDEN,
       })
       return learnSectionItemListSchema.parse(data)
     },
@@ -929,7 +1096,7 @@ export function useLearnSectionItem(id: number, lsId: number, lsiId: number) {
     queryKey: learnSectionItemKey(id, lsId, lsiId),
     enabled: Number.isFinite(id) && Number.isFinite(lsId) && Number.isFinite(lsiId),
     queryFn: async (): Promise<LearnSectionItem> => {
-      const { data } = await hendrix.getLearnSectionItem({ id, lsId, lsiId })
+      const { data } = await hendrix.getLearnSectionItem({ id, lsId, lsiId, ...REVEAL_HIDDEN })
       return learnSectionItemSchema.parse(data)
     },
   })
@@ -946,12 +1113,39 @@ export function useMediaItems(id: number, lsId: number, lsiId: number, params: L
         lsiId,
         page: params.page,
         limit: params.limit,
-      // This is a back office: an operator has to see what they hid, or hiding
-      // something would be a one-way trip out of the UI. The server honours it
-      // only for the Learn's owner or staff and ignores it for everyone else.
-      includeDisabled: true,
+        ...REVEAL_HIDDEN,
       })
       return mediaItemListSchema.parse(data)
+    },
+  })
+}
+
+/**
+ * Whether a section item is assembled well enough to ship, checked live.
+ *
+ * The report is recomputed on the spot, so it is the one trustworthy answer:
+ * the `isReady` stored on the item itself is only refreshed when the item is
+ * next written, and on the live server it currently says `false` for items the
+ * checker considers fine.
+ *
+ * The key sits under `['learn', id]`, which every media mutation already
+ * invalidates — so applying a fix refreshes the verdict with no extra wiring.
+ */
+export const readinessKey = (id: number, lsId: number, lsiId: number) =>
+  ['learn', id, 'section', lsId, 'item', lsiId, 'readiness'] as const
+
+export function useLearnSectionItemReadiness(
+  id: number,
+  lsId: number,
+  lsiId: number,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: readinessKey(id, lsId, lsiId),
+    enabled: enabled && Number.isFinite(id) && Number.isFinite(lsId) && Number.isFinite(lsiId),
+    queryFn: async (): Promise<ReadinessReport> => {
+      const { data } = await hendrix.verifyLearnSectionItemReadiness({ id, lsId, lsiId })
+      return readinessReportSchema.parse(data)
     },
   })
 }
@@ -1030,8 +1224,13 @@ export function useDeleteMediaItem() {
  */
 
 export function useMediaTypes() {
+  // `useTranslation` rather than the i18n singleton: this has to re-render — and
+  // so re-key the query — the moment the language changes, or the cached
+  // catalogue would keep its old `groupName`s.
+  const { i18n } = useTranslation()
+
   return useQuery({
-    queryKey: mediaTypesKey,
+    queryKey: mediaTypesKey(i18n.language),
     // Server config, not content: it can be fetched once and kept for the session.
     staleTime: Infinity,
     queryFn: async (): Promise<MediaTypeInfo[]> => {

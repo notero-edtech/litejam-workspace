@@ -12,6 +12,7 @@ import {
   useUpdateOrganization,
   type Organization,
 } from '@/api/organizations'
+import { useUnsavedGuard } from '@/components/UnsavedGuard'
 
 interface OrganizationFormModalProps {
   /** Omitted when creating. */
@@ -27,6 +28,7 @@ export function OrganizationFormModal({ organization, onCreated }: OrganizationF
   const { t } = useTranslation()
   const create = useCreateOrganization()
   const update = useUpdateOrganization()
+  const guard = useUnsavedGuard()
 
   const schema = z.object({
     name: z.string().trim().min(1, t('organizations.nameRequired')),
@@ -40,6 +42,7 @@ export function OrganizationFormModal({ organization, onCreated }: OrganizationF
       description: organization?.description ?? '',
     },
     validate: zod4Resolver(schema),
+    onValuesChange: guard.markDirty,
   })
 
   const pending = create.isPending || update.isPending
@@ -108,7 +111,7 @@ export function OrganizationFormModal({ organization, onCreated }: OrganizationF
         />
 
         <Group justify="flex-end" gap="sm">
-          <Button variant="default" onClick={() => modals.closeAll()}>
+          <Button variant="default" onClick={guard.requestClose}>
             {t('common.cancel')}
           </Button>
           <Button type="submit" loading={pending}>
@@ -116,6 +119,7 @@ export function OrganizationFormModal({ organization, onCreated }: OrganizationF
           </Button>
         </Group>
       </Stack>
+      {guard.confirm}
     </form>
   )
 }

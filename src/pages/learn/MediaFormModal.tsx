@@ -30,17 +30,18 @@ import {
   type FileSourceMode,
 } from '@/api/files'
 import {
+  groupMediaTypes,
   isUploadableType,
   mediaAcceptAttr,
   mediaFormBranch,
   mediaSupportHint,
-  mediaTypeLabel,
   useCreateBackingTrackPair,
   useMatchMediaItem,
   useMediaTypes,
   useUpdateMediaItem,
   type MediaItem,
 } from '@/api/learn'
+import { useUnsavedGuard } from '@/components/UnsavedGuard'
 import { FileSourcePicker } from '@/pages/learn/FileSourcePicker'
 import {
   buildSpec,
@@ -73,6 +74,11 @@ interface MediaFormModalProps {
    * create from an update after the fact.
    */
   existingIds?: number[]
+  /**
+   * Media type to start on when creating. Set by the readiness fix dialog,
+   * which already knows which type the item is missing.
+   */
+  initialMediaType?: string
 }
 
 /**
@@ -88,9 +94,11 @@ export function MediaFormModal({
   sectionItemId,
   item,
   existingIds,
+  initialMediaType,
 }: MediaFormModalProps) {
   const { t } = useTranslation()
   const { data: mediaTypes, isLoading: typesLoading } = useMediaTypes()
+  const guard = useUnsavedGuard()
 
   const uploadFile = useUploadFile()
   const uploadFromUrl = useUploadFileFromUrl()
@@ -123,10 +131,21 @@ export function MediaFormModal({
 
   const uploadable = (mediaTypes ?? []).filter(isUploadableType)
   // The type is fixed at creation, so on edit it is simply the item's own.
-  const mediaType = typeOverride ?? item?.mediaType ?? uploadable[0]?.key ?? ''
-  const typeOptions = (isEdit ? [mediaType] : uploadable.map((info) => info.key))
-    .filter(Boolean)
-    .map((key) => ({ value: key, label: mediaTypeLabel(key, t) }))
+  const mediaType = typeOverride ?? item?.mediaType ?? initialMediaType ?? uploadable[0]?.key ?? ''
+  /**
+   * Options are sectioned by the server's `group`, with `groupName` — already
+   * rendered in the caller's language — as the heading. The option labels stay
+   * the raw type keys on purpose (see the note in `api/learn.ts`).
+   *
+   * On edit the type is locked to the item's own and the control is disabled, so
+   * a single flat entry says more than a section of one.
+   */
+  const typeOptions = isEdit
+    ? [{ value: mediaType, label: mediaType }].filter((option) => Boolean(option.value))
+    : groupMediaTypes(uploadable).map(({ label, items }) => ({
+        group: label,
+        items: items.map((info) => ({ value: info.key, label: info.key })),
+      }))
 
   const branch = mediaFormBranch(mediaType, isEdit)
   const mimetype = mediaTypes?.find((info) => info.key === mediaType)?.mimetype ?? []
@@ -160,6 +179,7 @@ export function MediaFormModal({
       // one start from the same place.
       canDownload: item?.canDownload ?? false,
     },
+    onValuesChange: () => guard.markDirty(),
     validate: zod4Resolver(
       z.object({
         name: z.string().trim().min(1, t('learn.mediaNameRequired')),
@@ -190,6 +210,7 @@ export function MediaFormModal({
 
   const selectType = (next: string | null) => {
     if (!next || next === mediaType) return
+    guard.markDirty()
     // A different type means a different accept list and a different branch, so
     // whatever was picked no longer applies.
     setTypeOverride(next)
@@ -378,7 +399,10 @@ export function MediaFormModal({
               label={t('learn.mediaBackingMp3Label')}
               modes={CREATE_MODES}
               value={mp3Source}
-              onChange={setMp3Source}
+              onChange={(next) => {
+                guard.markDirty()
+                setMp3Source(next)
+              }}
               onPickName={suggestName}
               accept={mediaAcceptAttr(MP3_MIME)}
               supportHint={mediaSupportHint(MP3_MIME)}
@@ -390,7 +414,10 @@ export function MediaFormModal({
               label={t('learn.mediaBackingJsonLabel')}
               modes={CREATE_MODES}
               value={jsonSource}
-              onChange={setJsonSource}
+              onChange={(next) => {
+                guard.markDirty()
+                setJsonSource(next)
+              }}
               onPickName={suggestName}
               accept={mediaAcceptAttr(JSON_MIME)}
               supportHint={mediaSupportHint(JSON_MIME)}
@@ -407,9 +434,15 @@ export function MediaFormModal({
             )}
             <QuizBuilder
               meta={quizMeta}
-              onMetaChange={setQuizMeta}
+              onMetaChange={(next) => {
+                guard.markDirty()
+                setQuizMeta(next)
+              }}
               questions={questions}
-              onQuestionsChange={setQuestions}
+              onQuestionsChange={(next) => {
+                guard.markDirty()
+                setQuestions(next)
+              }}
               disabled={busy}
               loading={existingQuiz.isLoading}
               error={fileError}
@@ -421,7 +454,10 @@ export function MediaFormModal({
             key={mediaType}
             modes={pickerModes}
             value={fileSource}
-            onChange={setFileSource}
+            onChange={(next) => {
+              guard.markDirty()
+              setFileSource(next)
+            }}
             onPickName={suggestName}
             accept={mediaAcceptAttr(mimetype)}
             supportHint={mediaSupportHint(mimetype)}
@@ -475,20 +511,23 @@ export function MediaFormModal({
               {t('learn.uploading')}
             </Text>
           )}
-          <Button variant="default" disabled={busy} onClick={() => modals.closeAll()}>
+          <Button variant="default" disabled={busy} onClick={guard.requestClose}>
             {t('common.cancel')}
           </Button>
           <Button
             type="submit"
             loading={busy}
+            // Counted on `uploadable`, not `typeOptions`: the latter is a list of
+            // sections now, so an empty picker is not a length of zero there.
             disabled={
-              typesLoading || existingQuiz.isLoading || (!isEdit && typeOptions.length === 0)
+              typesLoading || existingQuiz.isLoading || (!isEdit && uploadable.length === 0)
             }
           >
             {isEdit ? t('learn.save') : t('learn.create')}
           </Button>
         </Group>
       </Stack>
+      {guard.confirm}
     </form>
   )
 }

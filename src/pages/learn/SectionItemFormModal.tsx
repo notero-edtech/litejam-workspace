@@ -12,6 +12,7 @@ import {
   useUpdateLearnSectionItem,
   type LearnSectionItem,
 } from '@/api/learn'
+import { useUnsavedGuard } from '@/components/UnsavedGuard'
 
 interface SectionItemFormModalProps {
   learnId: number
@@ -25,6 +26,7 @@ export function SectionItemFormModal({ learnId, sectionId, item }: SectionItemFo
   const { t } = useTranslation()
   const create = useCreateLearnSectionItem()
   const update = useUpdateLearnSectionItem()
+  const guard = useUnsavedGuard()
 
   const schema = z.object({
     name: z.string().trim().min(1, t('learn.itemNameRequired')),
@@ -38,6 +40,7 @@ export function SectionItemFormModal({ learnId, sectionId, item }: SectionItemFo
       description: item?.description ?? '',
     },
     validate: zod4Resolver(schema),
+    onValuesChange: guard.markDirty,
   })
 
   const pending = create.isPending || update.isPending
@@ -106,7 +109,7 @@ export function SectionItemFormModal({ learnId, sectionId, item }: SectionItemFo
         />
 
         <Group justify="flex-end" gap="sm">
-          <Button variant="default" onClick={() => modals.closeAll()}>
+          <Button variant="default" onClick={guard.requestClose}>
             {t('common.cancel')}
           </Button>
           <Button type="submit" loading={pending}>
@@ -114,6 +117,7 @@ export function SectionItemFormModal({ learnId, sectionId, item }: SectionItemFo
           </Button>
         </Group>
       </Stack>
+      {guard.confirm}
     </form>
   )
 }
