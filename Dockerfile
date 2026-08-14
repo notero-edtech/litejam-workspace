@@ -36,10 +36,14 @@ RUN --mount=type=ssh bun install --frozen-lockfile
 
 COPY . .
 
-# Baked into the bundle, not read at runtime. `/api` is a path on purpose: the
-# ingress routes it to the backend, so the browser stays same-origin and no CORS
-# preflight rides on the Authorization header (the same reason the dev server
-# proxies it).
+# Baked into the bundle, not read at runtime.
+#
+# VITE_BASE_API_URL is the API's own host in every deployed build. It was a
+# `/api` path once, on the theory that the ingress would split it off and keep
+# the browser same-origin; public traffic turned out to bypass that route
+# entirely (see the note in .gitea/workflows/build-web.yaml), so the path only
+# ever reached this nginx. The dev server still uses the path — vite.config.ts
+# proxies it — which is why `.env` and the build args disagree here.
 ARG VITE_BASE_API_URL
 ARG VITE_KEYCLOAK_URL
 ARG VITE_KEYCLOAK_REALM

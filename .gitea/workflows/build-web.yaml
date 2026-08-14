@@ -37,10 +37,16 @@ jobs:
       REGISTRY: gitea.lan
       IMAGE: gitea.lan/notero/workspace
       # Baked into the bundle — Vite reads these at build time, so the image is
-      # pinned to one environment. `/api` is a path, not a host: the chart's
-      # HTTPRoute rewrites `^/api/` to the `server` service in the release
-      # namespace, which keeps the browser same-origin.
-      VITE_BASE_API_URL: /api
+      # pinned to one environment.
+      #
+      # An absolute host, not the `/api` path this used to be. That path relied
+      # on the chart's HTTPRoute splitting `^/api/` off to the `server` service,
+      # and public traffic never reaches that route: it arrives through a
+      # Cloudflare Tunnel that goes straight to the frontend Service, so /api
+      # was answered by nginx with index.html. The API host is routed by the
+      # same tunnel and works, so calling it directly is the one path that does
+      # not depend on the split. Costs a CORS preflight per request.
+      VITE_BASE_API_URL: https://litejam-api.lifenovelstudio.com
       VITE_KEYCLOAK_URL: https://keycloak.lifenovelstudio.com
       VITE_KEYCLOAK_REALM: local
       VITE_KEYCLOAK_CLIENT_ID: litejam-workspace
