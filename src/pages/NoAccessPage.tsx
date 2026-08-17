@@ -1,25 +1,28 @@
-import { Button, Center, Group, Paper, Stack, Text, ThemeIcon, Title } from '@mantine/core'
-import { IconArrowLeft, IconLock, IconLogout, IconUsersGroup } from '@tabler/icons-react'
+import { Button, Group, Paper, Stack, Text, ThemeIcon, Title } from '@mantine/core'
+import { IconArrowLeft, IconLock } from '@tabler/icons-react'
+import { Trans, useTranslation } from 'react-i18next'
 import { useAuth } from 'react-oidc-context'
 import { useNavigate } from 'react-router'
 
-import { WallpaperBackdrop } from '@/appearance/WallpaperBackdrop'
-import { clearActiveSub } from '@/auth/profiles'
-import { Trans, useTranslation } from 'react-i18next'
-
 interface NoAccessPageProps {
-  /** `app` blocks the whole workspace; `page` blocks one route inside it. */
-  variant: 'app' | 'page'
-  /**
-   * Roles the server reports for this account, shown as context. Passed in
-   * rather than read from `useAuthz()` because the app-level variant renders
-   * *outside* the provider — it is what the gate shows when it decides the
-   * account may not enter at all.
-   */
+  /** Roles the server reports for this account, shown as context. */
   roles?: readonly string[]
 }
 
-export function NoAccessPage({ variant, roles = [] }: NoAccessPageProps) {
+/**
+ * What one blocked route shows in place of its page.
+ *
+ * Only ever one page, never the workspace: the app-wide variant of this screen
+ * — the one that answered "No access / This workspace is restricted" over the
+ * whole viewport, with sign-out as the only way forward — is gone. Every
+ * signed-in account may now enter, and the account-level version of that
+ * message lives on the authorization page, where it sits next to the manifest
+ * that explains it.
+ *
+ * So this renders inside the app shell, and the way out is the dashboard rather
+ * than the door.
+ */
+export function NoAccessPage({ roles = [] }: NoAccessPageProps) {
   const { t } = useTranslation()
   const auth = useAuth()
   const navigate = useNavigate()
@@ -27,17 +30,7 @@ export function NoAccessPage({ variant, roles = [] }: NoAccessPageProps) {
   const profile = auth.user?.profile
   const who = profile?.name ?? profile?.preferred_username ?? 'This account'
 
-  const switchAccount = () => {
-    clearActiveSub()
-    void auth.signoutRedirect({ post_logout_redirect_uri: `${window.location.origin}/login` })
-  }
-
-  const signOut = () => {
-    clearActiveSub()
-    void auth.signoutRedirect()
-  }
-
-  const body = (
+  return (
     <Paper maw={440} w="100%" p="xl">
       <Stack gap="md">
         <Group gap="sm">
@@ -47,7 +40,7 @@ export function NoAccessPage({ variant, roles = [] }: NoAccessPageProps) {
           <div>
             <Title order={3}>{t('access.noAccess')}</Title>
             <Text c="dimmed" fz="sm">
-              {variant === 'app' ? t('access.workspaceRestricted') : t('access.pageRestricted')}
+              {t('access.pageRestricted')}
             </Text>
           </div>
         </Group>
@@ -68,44 +61,16 @@ export function NoAccessPage({ variant, roles = [] }: NoAccessPageProps) {
           {t('authz.reason.forbidden')}
         </Text>
 
-        {variant === 'page' ? (
-          <Group justify="flex-end" mt="xs">
-            <Button
-              variant="default"
-              leftSection={<IconArrowLeft size={16} />}
-              onClick={() => void navigate('/')}
-            >
-              {t('access.backToDashboard')}
-            </Button>
-          </Group>
-        ) : (
-          <Group justify="flex-end" mt="xs">
-            <Button
-              variant="default"
-              leftSection={<IconUsersGroup size={16} />}
-              onClick={switchAccount}
-            >
-              {t('nav.switchAccount')}
-            </Button>
-            <Button color="red" leftSection={<IconLogout size={16} />} onClick={signOut}>
-              {t('nav.signOut')}
-            </Button>
-          </Group>
-        )}
+        <Group justify="flex-end" mt="xs">
+          <Button
+            variant="default"
+            leftSection={<IconArrowLeft size={16} />}
+            onClick={() => void navigate('/')}
+          >
+            {t('access.backToDashboard')}
+          </Button>
+        </Group>
       </Stack>
     </Paper>
-  )
-
-  // A blocked page still sits inside the app shell, so only the app-level
-  // variant takes over the whole viewport.
-  if (variant === 'page') {
-    return body
-  }
-
-  return (
-    <Center mih="100vh" p="md">
-      <WallpaperBackdrop />
-      {body}
-    </Center>
   )
 }

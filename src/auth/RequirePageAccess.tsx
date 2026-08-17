@@ -12,7 +12,7 @@ export function RequirePageAccess() {
   const { canAccessPath, roles } = useAuthz()
 
   if (!canAccessPath(pathname)) {
-    return <NoAccessPage variant="page" roles={roles} />
+    return <NoAccessPage roles={roles} />
   }
 
   return <Outlet />

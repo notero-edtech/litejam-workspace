@@ -34,7 +34,8 @@
     "signOut": "Sign out",
     "organizations": "Organizations",
     "permissions": "Permissions",
-    "learn": "Learn"
+    "learn": "Learn",
+    "authz": "Authorization"
   },
   "login": {
     "signInPrompt": "Sign in with your workspace account to continue.",
@@ -42,8 +43,8 @@
     "signInWithKeycloak": "Sign in with Keycloak",
     "useAnotherAccount": "Use another account",
     "signedIn": "Signed in",
-    "noAccessBadge": "No access",
-    "noAccessTooltip": "Signs in fine, but has no admin or creator role in this workspace",
+    "limitedBadge": "Limited access",
+    "limitedTooltip": "Signs in fine, but holds no admin or creator role — most pages inside will be closed.",
     "signInFailed": "Sign-in failed",
     "removeLabel": "Remove {{name}}",
     "removeTitle": "Remove this profile?",
@@ -72,7 +73,35 @@
     },
     "loadFailedTitle": "Could not load permissions",
     "loadFailedBody": "The server did not say what you are allowed to do, so the workspace has been held back rather than shown with actions we cannot vouch for.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "page": {
+      "title": "Authorization",
+      "subtitle": "What the server says this account may do.",
+      "refresh": "Refresh",
+      "noRolesBody": "No role has been assigned to this account, so most pages will turn you away. Ask an administrator to grant one, then refresh.",
+      "uid": "User id",
+      "roles": "Roles",
+      "none": "— none —",
+      "routesAllowed": "Endpoints allowed",
+      "capabilitiesAllowed": "Capabilities allowed",
+      "capabilities": "Capabilities",
+      "capabilitiesHint": "Permissions that are not tied to a single endpoint.",
+      "noCapabilities": "The server declares no capabilities.",
+      "routes": "Endpoints",
+      "routesHint": "Every route the server answered for, and whether you may call it.",
+      "searchPlaceholder": "Search path or operation…",
+      "filterAll": "All",
+      "filterAllowed": "Allowed",
+      "filterDenied": "Denied",
+      "columnMethod": "Method",
+      "columnPath": "Path",
+      "columnOperation": "Operation",
+      "columnGuards": "Guards",
+      "columnStatus": "Status",
+      "allowed": "Allowed",
+      "denied": "Denied",
+      "noMatches": "No endpoint matches this filter."
+    }
   },
   "error": {
     "pageError": "Page error",

@@ -3,6 +3,7 @@ import {
   IconBuilding,
   IconBell,
   IconInfoCircle,
+  IconKey,
   IconLayoutDashboard,
   IconPalette,
   IconSchool,
@@ -12,6 +13,8 @@ import {
   IconUsers,
   type Icon,
 } from '@tabler/icons-react'
+
+import { AUTHZ_PATH } from '@/auth/authz/pages'
 
 export interface NavItem {
   /** i18n key — this module has no hooks, so components translate at render. */
@@ -38,6 +41,9 @@ export const NAV_ITEMS: NavItem[] = [
   // `section` keeps the entry lit on the role and user detail pages beneath it.
   { labelKey: 'nav.permissions', to: '/permissions', icon: IconShieldLock, section: '/permissions' },
   { labelKey: 'nav.learn', to: '/learn', icon: IconSchool },
+  // Everyone's own permissions, as opposed to `/permissions`, which administers
+  // other people's. Open to every account, so it never renders disabled.
+  { labelKey: 'nav.authz', to: AUTHZ_PATH, icon: IconKey },
   {
     labelKey: 'nav.settings',
     to: '/settings',

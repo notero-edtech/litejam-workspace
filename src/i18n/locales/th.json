@@ -34,7 +34,8 @@
     "signOut": "ออกจากระบบ",
     "organizations": "องค์กร",
     "permissions": "สิทธิ์การใช้งาน",
-    "learn": "บทเรียน"
+    "learn": "บทเรียน",
+    "authz": "สิทธิ์การเข้าถึง"
   },
   "login": {
     "signInPrompt": "เข้าสู่ระบบด้วยบัญชีของคุณเพื่อดำเนินการต่อ",
@@ -42,8 +43,8 @@
     "signInWithKeycloak": "เข้าสู่ระบบด้วย Keycloak",
     "useAnotherAccount": "ใช้บัญชีอื่น",
     "signedIn": "เข้าสู่ระบบอยู่",
-    "noAccessBadge": "ไม่มีสิทธิ์",
-    "noAccessTooltip": "เข้าสู่ระบบได้ แต่ไม่มีบทบาท admin หรือ creator ในพื้นที่ทำงานนี้",
+    "limitedBadge": "สิทธิ์จำกัด",
+    "limitedTooltip": "เข้าสู่ระบบได้ตามปกติ แต่ไม่มีบทบาท admin หรือ creator — หน้าส่วนใหญ่ด้านในจะเปิดไม่ได้",
     "signInFailed": "เข้าสู่ระบบไม่สำเร็จ",
     "removeLabel": "ลบ {{name}}",
     "removeTitle": "ลบโปรไฟล์นี้?",
@@ -72,7 +73,35 @@
     },
     "loadFailedTitle": "โหลดสิทธิ์การใช้งานไม่สำเร็จ",
     "loadFailedBody": "เซิร์ฟเวอร์ยังไม่ได้แจ้งว่าคุณทำอะไรได้บ้าง ระบบจึงพักหน้าจอไว้ก่อน แทนที่จะแสดงปุ่มที่ยืนยันสิทธิ์ไม่ได้",
-    "retry": "ลองอีกครั้ง"
+    "retry": "ลองอีกครั้ง",
+    "page": {
+      "title": "สิทธิ์การเข้าถึง",
+      "subtitle": "สิ่งที่เซิร์ฟเวอร์บอกว่าบัญชีนี้ทำได้",
+      "refresh": "รีเฟรช",
+      "noRolesBody": "บัญชีนี้ยังไม่ได้รับ role ใด ๆ หน้าส่วนใหญ่จึงจะปฏิเสธคุณ กรุณาให้ผู้ดูแลระบบกำหนด role ให้ แล้วกดรีเฟรช",
+      "uid": "รหัสผู้ใช้",
+      "roles": "Role",
+      "none": "— ไม่มี —",
+      "routesAllowed": "endpoint ที่เรียกได้",
+      "capabilitiesAllowed": "capability ที่ได้รับ",
+      "capabilities": "Capabilities",
+      "capabilitiesHint": "สิทธิ์ที่ไม่ได้ผูกกับ endpoint ใด endpoint หนึ่ง",
+      "noCapabilities": "เซิร์ฟเวอร์ไม่ได้ประกาศ capability ไว้",
+      "routes": "Endpoints",
+      "routesHint": "ทุก route ที่เซิร์ฟเวอร์ตอบมา พร้อมสถานะว่าคุณเรียกได้หรือไม่",
+      "searchPlaceholder": "ค้นหา path หรือ operation…",
+      "filterAll": "ทั้งหมด",
+      "filterAllowed": "เรียกได้",
+      "filterDenied": "เรียกไม่ได้",
+      "columnMethod": "Method",
+      "columnPath": "Path",
+      "columnOperation": "Operation",
+      "columnGuards": "Guards",
+      "columnStatus": "สถานะ",
+      "allowed": "เรียกได้",
+      "denied": "เรียกไม่ได้",
+      "noMatches": "ไม่มี endpoint ที่ตรงกับตัวกรองนี้"
+    }
   },
   "error": {
     "pageError": "หน้านี้เกิดข้อผิดพลาด",

@@ -101,6 +101,14 @@ export const router = createBrowserRouter([
                     },
                   },
                   {
+                    // Open to every signed-in account, and where RequireAuthz
+                    // sends one that holds no roles at all.
+                    path: 'authz',
+                    lazy: {
+                      Component: async () => (await import('@/pages/AuthzPage')).AuthzPage,
+                    },
+                  },
+                  {
                     path: 'learn/:id',
                     lazy: {
                       Component: async () =>

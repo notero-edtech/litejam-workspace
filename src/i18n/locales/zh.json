@@ -34,7 +34,8 @@
     "signOut": "退出登录",
     "organizations": "组织",
     "permissions": "权限",
-    "learn": "学习"
+    "learn": "学习",
+    "authz": "授权"
   },
   "login": {
     "signInPrompt": "请使用你的工作区账户登录以继续。",
@@ -42,8 +43,8 @@
     "signInWithKeycloak": "使用 Keycloak 登录",
     "useAnotherAccount": "使用其他账户",
     "signedIn": "已登录",
-    "noAccessBadge": "无权限",
-    "noAccessTooltip": "可以正常登录，但在此工作区没有 admin 或 creator 角色",
+    "limitedBadge": "受限访问",
+    "limitedTooltip": "可以正常登录，但没有 admin 或 creator 角色 — 内部大多数页面将无法打开。",
     "signInFailed": "登录失败",
     "removeLabel": "移除 {{name}}",
     "removeTitle": "移除此配置？",
@@ -72,7 +73,35 @@
     },
     "loadFailedTitle": "无法加载权限",
     "loadFailedBody": "服务器未告知您可执行的操作，因此暂不显示工作区，以免展示无法确认权限的操作。",
-    "retry": "重试"
+    "retry": "重试",
+    "page": {
+      "title": "授权",
+      "subtitle": "服务器认定此账号可以执行的操作。",
+      "refresh": "刷新",
+      "noRolesBody": "此账号尚未分配任何角色，大多数页面都会拒绝访问。请联系管理员授予角色后刷新。",
+      "uid": "用户 ID",
+      "roles": "角色",
+      "none": "— 无 —",
+      "routesAllowed": "可调用的接口",
+      "capabilitiesAllowed": "已获得的能力",
+      "capabilities": "能力",
+      "capabilitiesHint": "不绑定单个接口的权限。",
+      "noCapabilities": "服务器未声明任何能力。",
+      "routes": "接口",
+      "routesHint": "服务器返回的全部路由，以及您是否可以调用。",
+      "searchPlaceholder": "搜索路径或操作…",
+      "filterAll": "全部",
+      "filterAllowed": "可调用",
+      "filterDenied": "不可调用",
+      "columnMethod": "方法",
+      "columnPath": "路径",
+      "columnOperation": "操作",
+      "columnGuards": "守卫",
+      "columnStatus": "状态",
+      "allowed": "可调用",
+      "denied": "不可调用",
+      "noMatches": "没有符合此筛选条件的接口。"
+    }
   },
   "error": {
     "pageError": "页面错误",

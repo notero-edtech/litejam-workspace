@@ -149,20 +149,24 @@ export function LoginPage() {
                                   {t('login.signedIn')}
                                 </Badge>
                               )}
+                              {/* Amber, not red, and "limited" rather than "no
+                                  access": an account with no roles signs in and
+                                  gets into the workspace like any other — it
+                                  just finds most pages closed one at a time. */}
                               {profile.status === 'denied' && (
                                 <Tooltip
-                                  label={t('login.noAccessTooltip')}
+                                  label={t('login.limitedTooltip')}
                                   withArrow
                                   multiline
                                   w={240}
                                 >
                                   <Badge
                                     size="xs"
-                                    color="red"
+                                    color="yellow"
                                     variant="light"
                                     style={{ flexShrink: 0 }}
                                   >
-                                    {t('login.noAccessBadge')}
+                                    {t('login.limitedBadge')}
                                   </Badge>
                                 </Tooltip>
                               )}
