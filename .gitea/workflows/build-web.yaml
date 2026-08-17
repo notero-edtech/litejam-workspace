@@ -41,11 +41,16 @@ jobs:
       #
       # An absolute host, not the `/api` path this used to be. That path relied
       # on the chart's HTTPRoute splitting `^/api/` off to the `server` service,
-      # and public traffic never reaches that route: it arrives through a
+      # and public traffic never reached that route: it arrives through a
       # Cloudflare Tunnel that goes straight to the frontend Service, so /api
       # was answered by nginx with index.html. The API host is routed by the
       # same tunnel and works, so calling it directly is the one path that does
       # not depend on the split. Costs a CORS preflight per request.
+      #
+      # The rule is gone from the chart now (helm/values.yaml), so this is the
+      # only thing pointing deployed builds at the API — keep it in step with
+      # the ARG default in Dockerfile, which is the fallback for a plain
+      # `docker build`.
       VITE_BASE_API_URL: https://litejam-api.lifenovelstudio.com
       VITE_KEYCLOAK_URL: https://keycloak.lifenovelstudio.com
       VITE_KEYCLOAK_REALM: local

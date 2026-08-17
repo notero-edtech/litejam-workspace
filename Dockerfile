@@ -42,9 +42,15 @@ COPY . .
 # `/api` path once, on the theory that the ingress would split it off and keep
 # the browser same-origin; public traffic turned out to bypass that route
 # entirely (see the note in .gitea/workflows/build-web.yaml), so the path only
-# ever reached this nginx. The dev server still uses the path — vite.config.ts
-# proxies it — which is why `.env` and the build args disagree here.
-ARG VITE_BASE_API_URL
+# ever reached this nginx — and the chart's /api rule has since been removed.
+# The dev server still uses the path — vite.config.ts proxies it — which is why
+# `.env` and this default disagree.
+#
+# Defaulted rather than left empty on purpose: an unset build arg would fall
+# back to `.env`'s `/api`, i.e. a bundle that talks to its own nginx and gets
+# index.html back for every call. Vite prefers a real environment variable over
+# the .env file, so this wins unless --build-arg overrides it.
+ARG VITE_BASE_API_URL=https://litejam-api.lifenovelstudio.com
 ARG VITE_KEYCLOAK_URL
 ARG VITE_KEYCLOAK_REALM
 ARG VITE_KEYCLOAK_CLIENT_ID
